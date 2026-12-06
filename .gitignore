@@ -21,3 +21,6 @@ pnpm-debug.log*
 .vercel/
 
 .DS_Store
+
+# next dev regenerates this agent-instructions file
+AGENTS.md

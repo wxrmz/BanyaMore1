@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import CleaningBoard from '@/components/CleaningBoard';
+import CleaningBoard from '@/components/admin/CleaningBoard';
 import type { AdminRole, WorkerPermissions } from '@/lib/adminRoles';
 import type { KitchenEventDto } from '@/lib/kitchen';
 import { getExistingSubscription, isIosNeedsInstall, isPushSupported, subscribePush } from '@/lib/pushClient';
@@ -107,7 +107,7 @@ function KitchenOrder({ order }: { order: KitchenEventDto }) {
   const gone = order.kind === 'cancelled' || order.kind === 'moved';
   const tone = gone ? 'border-[#e07a5f]/70' : order.kind === 'new' ? 'border-[#d6a15f]' : 'border-[#7fb3d5]/60';
   return (
-    <li className={`rounded-lg border bg-[#15110d] p-5 ${tone}`}>
+    <li className={`app-rise rounded-lg border bg-[#15110d] p-5 transition-colors duration-500 ${tone}`}>
       <h3 className={`break-words text-xl font-extrabold uppercase ${gone ? 'text-[#f0a08a]' : ''}`}>
         {order.title} — {order.bathTitle}
       </h3>
@@ -244,9 +244,11 @@ export default function WorkerPage() {
           </div>
         ) : null}
 
-        {!active ? <p className="text-lg font-bold text-[#b9aea0]">Вам пока не назначены задачи. Обратитесь к владельцу.</p> : null}
-        {active === 'cleaning' ? <CleaningBoard /> : null}
-        {active === 'kitchen' ? <KitchenFeed /> : null}
+        <div key={active ?? 'none'} className="app-rise">
+          {!active ? <p className="text-lg font-bold text-[#b9aea0]">Вам пока не назначены задачи. Обратитесь к владельцу.</p> : null}
+          {active === 'cleaning' ? <CleaningBoard /> : null}
+          {active === 'kitchen' ? <KitchenFeed /> : null}
+        </div>
       </div>
     </main>
   );

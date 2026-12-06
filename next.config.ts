@@ -26,7 +26,7 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   distDir: 'node_modules/.cache/next',
-  allowedDevOrigins: ['127.0.0.1', 'localhost', '192.168.0.216', '192.168.0.179', '172.20.10.8'],
+  allowedDevOrigins: ['127.0.0.1', 'localhost', '192.168.0.216', '192.168.0.179', '172.20.10.8', '192.168.0.120'],
   poweredByHeader: false,
   async headers() {
     return [

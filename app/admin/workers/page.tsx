@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import AdminGate from '@/components/AdminGate';
+import AdminGate from '@/components/admin/AdminGate';
 import type { WorkerPermissions } from '@/lib/adminRoles';
 
 type Worker = {
@@ -76,7 +76,7 @@ function WorkerCard({ worker, onChanged }: { worker: Worker; onChanged: () => vo
   const permissionsChanged = permissions.cleaning !== worker.permissions.cleaning || permissions.kitchen !== worker.permissions.kitchen;
 
   return (
-    <li className={`${cardClass} ${worker.disabled ? 'opacity-70' : ''}`}>
+    <li className={`app-rise ${cardClass} transition-opacity duration-300 ${worker.disabled ? 'opacity-70' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="break-words text-xl font-extrabold">{worker.name}</p>

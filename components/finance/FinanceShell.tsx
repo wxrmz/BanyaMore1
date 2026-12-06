@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import AdminNav from '@/components/AdminNav';
+import AdminNav from '@/components/admin/AdminNav';
 import { vladivostokDate } from '@/lib/vladivostokTime';
 
 const ALLOWED_ROLES = new Set(['owner', 'director']);

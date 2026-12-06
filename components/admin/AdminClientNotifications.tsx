@@ -18,7 +18,7 @@ import {
   SOURCE_NAMES,
   textareaClass,
   uploadImage,
-} from './adminClientShared';
+} from '@/components/admin/adminClientShared';
 
 export type HistoryEntry = {
   id: string;

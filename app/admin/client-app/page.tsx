@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import AdminGate from '@/components/AdminGate';
-import AdminClientAnalytics from '@/components/AdminClientAnalytics';
-import AdminClientNotifications from '@/components/AdminClientNotifications';
-import AdminClientPosts from '@/components/AdminClientPosts';
-import AdminClientWindows from '@/components/AdminClientWindows';
+import AdminGate from '@/components/admin/AdminGate';
+import AdminClientAnalytics from '@/components/admin/AdminClientAnalytics';
+import AdminClientNotifications from '@/components/admin/AdminClientNotifications';
+import AdminClientPosts from '@/components/admin/AdminClientPosts';
+import AdminClientWindows from '@/components/admin/AdminClientWindows';
 
 const TABS = [
   { id: 'posts', label: 'Публикации' },
@@ -39,7 +39,7 @@ function ClientAppAdmin() {
         ))}
       </div>
       <div role="tabpanel">
-        {tab === 'posts' ? <AdminClientPosts /> : tab === 'notifications' ? <AdminClientNotifications /> : tab === 'windows' ? <AdminClientWindows /> : <AdminClientAnalytics />}
+        <div key={tab} className="app-rise">{tab === 'posts' ? <AdminClientPosts /> : tab === 'notifications' ? <AdminClientNotifications /> : tab === 'windows' ? <AdminClientWindows /> : <AdminClientAnalytics />}</div>
       </div>
     </div>
   );

@@ -5735,3 +5735,137 @@ html[data-theme='light'] .bath-loader {
     break-inside: avoid;
   }
 }
+
+/* ── Клиентское приложение и экраны работников ──
+   Поля формы: на iPhone поле даты имеет свою минимальную ширину и прижимает
+   текст к верху — в сетке из двух колонок поля наезжали друг на друга. */
+.app-field {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+}
+
+select.app-field {
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23d6a15f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 12px 8px;
+}
+
+input[type='date'].app-field {
+  display: flex;
+  align-items: center;
+  line-height: 46px;
+}
+
+input[type='date'].app-field::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
+input[type='date'].app-field::-webkit-datetime-edit {
+  padding: 0;
+}
+
+/* Пустое поле показывает подпись «Любая» поверх, а не «дд.мм.гггг». */
+input[type='date'].app-field.is-empty::-webkit-datetime-edit {
+  color: transparent;
+}
+
+/* Логотип в шапке приложения: тот же знак, что на заставке, без фона. */
+.app-brand-mark {
+  --preloader-ink: #f4eee4;
+  --preloader-gold: #d6a15f;
+  display: block;
+}
+
+.app-brand-mark .site-preloader__mark {
+  width: 100%;
+  height: 100%;
+}
+
+.app-brand-mark .site-preloader__line { stroke-width: 4.5; }
+.app-brand-mark .site-preloader__line--thin { stroke-width: 3.2; }
+.app-brand-mark .site-preloader__logs circle { stroke-width: 3.6; }
+.app-brand-mark .site-preloader__wave { stroke-width: 3.6; }
+.app-brand-mark .site-preloader__steam path { stroke-width: 3.2; }
+
+/* Плавное появление блоков, которые подменяются на месте (вкладки, карточки). */
+@keyframes app-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.app-rise {
+  animation: app-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* В шапке линии знака видны сразу (без прорисовки), живыми остаются пар и волны. */
+.app-brand-mark .site-preloader__line,
+.app-brand-mark .site-preloader__logs circle {
+  animation: none;
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+
+/* Появление блоков приложения на CSS-переходах (framer-motion на последнем кадре
+   на мгновение возвращал opacity:0 — блоки мигали). Класс is-in включает JS. */
+.app-enter {
+  opacity: 0;
+  transform: translateY(var(--enter-y, 18px));
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--enter-delay, 0ms);
+}
+
+.app-enter--zoom {
+  transform: scale(1.08);
+  transition-duration: 1.4s;
+}
+
+.app-enter.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* До гидратации (и без JS) контент виден сразу, как и остальной сайт на телефоне. */
+html:not([data-app-hydrated='true']) .app-enter {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+/* Раскрытие блока без измерения высоты: строка сетки 0fr → 1fr. */
+.app-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s ease;
+}
+
+.app-collapse > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-enter {
+    opacity: 1;
+    transform: none;
+  }
+}

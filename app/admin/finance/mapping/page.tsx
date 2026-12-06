@@ -1,5 +1,5 @@
-import FinanceMapping from '@/components/FinanceMapping';
-import FinanceShell from '@/components/FinanceShell';
+import FinanceMapping from '@/components/finance/FinanceMapping';
+import FinanceShell from '@/components/finance/FinanceShell';
 
 export default function FinanceMappingPage() {
   return (

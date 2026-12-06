@@ -1,5 +1,5 @@
-import FinanceReport from '@/components/FinanceReport';
-import FinanceShell from '@/components/FinanceShell';
+import FinanceReport from '@/components/finance/FinanceReport';
+import FinanceShell from '@/components/finance/FinanceShell';
 
 export default function FinancePage() {
   return (

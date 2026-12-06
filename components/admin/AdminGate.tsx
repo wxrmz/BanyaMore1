@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
-import AdminNav from '@/components/AdminNav';
+import AdminNav from '@/components/admin/AdminNav';
 import { type AdminAccess, type AdminRole, type WorkerPermissions, getAdminRoleLabel } from '@/lib/adminRoles';
 
 export type AdminGateIdentity = {

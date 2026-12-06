@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { useCloseOnBack } from '@/lib/useCloseOnBack';
 import { magneticRef } from '@/lib/magnetic';
 import { isMac, smoothScrollTo } from '@/lib/smoothScroll';
-import DocumentLightbox, { type SiteDocument } from './DocumentLightbox';
+import DocumentLightbox, { type SiteDocument } from '@/components/landing/DocumentLightbox';
 
 type Theme = 'dark' | 'light';
 

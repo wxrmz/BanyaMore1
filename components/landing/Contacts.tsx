@@ -2,8 +2,8 @@
 
 import { motion, useInView } from 'framer-motion';
 import { useRef } from 'react';
-import { ArrowIcon } from './ArrowIcon';
-import ContactsMap from './ContactsMap';
+import { ArrowIcon } from '@/components/landing/ArrowIcon';
+import ContactsMap from '@/components/landing/ContactsMap';
 
 const contacts = [
   { label: 'Телефон', value: '+7 908 440 20 55', href: 'tel:+79084402055', icon: 'phone' },

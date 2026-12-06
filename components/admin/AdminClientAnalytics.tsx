@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { adminApi, cardClass, CATEGORY_NAMES, eyebrowClass } from './adminClientShared';
+import { adminApi, cardClass, CATEGORY_NAMES, eyebrowClass } from '@/components/admin/adminClientShared';
 
 type Analytics = {
   users: number;

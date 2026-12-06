@@ -47,7 +47,7 @@ function TaskCard({ task, onChanged }: { task: CleaningTaskDto; onChanged: () =>
 
   const alert = task.status !== 'done' && (task.overdue || task.urgent);
   return (
-    <li className={`${cardClass} ${alert ? 'border-[#e07a5f]/70' : 'border-[#d6a15f]/35'} ${task.status === 'done' ? 'opacity-60' : ''}`}>
+    <li className={`app-rise ${cardClass} transition-[border-color,opacity] duration-500 ${alert ? 'border-[#e07a5f]/70' : 'border-[#d6a15f]/35'} ${task.status === 'done' ? 'opacity-60' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-2xl font-extrabold">{task.bathTitle}</h3>
         <div className="flex flex-wrap gap-2">

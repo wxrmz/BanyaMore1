@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { FinanceOperation } from '@/lib/finance/engine';
-import { buttonClass, formatMoney, type Period } from '@/components/FinanceShell';
+import { buttonClass, formatMoney, type Period } from '@/components/finance/FinanceShell';
 
 export type DrawerTarget = { cell: string; payment: 'all' | 'cash' | 'cashless'; title: string };
 

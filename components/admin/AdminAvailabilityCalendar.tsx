@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowIcon } from './ArrowIcon';
+import { ArrowIcon } from '@/components/landing/ArrowIcon';
 import { vladivostokDate, vladivostokMinutes } from '@/lib/vladivostokTime';
 import { buildBookingUrl, type CalendarBath, type CalendarSlot } from '@/lib/bookingUrl';
 import { minutesToTime, timeToMinutes } from '@/lib/freeWindows';

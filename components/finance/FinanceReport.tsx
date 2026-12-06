@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import FinancePrintSheet from '@/components/FinancePrintSheet';
-import FinanceOperationsDrawer, { type DrawerTarget } from '@/components/FinanceOperationsDrawer';
-import { buttonClass, FinancePeriodPicker, formatMoney, primaryButtonClass, useFinancePeriod } from '@/components/FinanceShell';
+import FinancePrintSheet from '@/components/finance/FinancePrintSheet';
+import FinanceOperationsDrawer, { type DrawerTarget } from '@/components/finance/FinanceOperationsDrawer';
+import { buttonClass, FinancePeriodPicker, formatMoney, primaryButtonClass, useFinancePeriod } from '@/components/finance/FinanceShell';
 import type { Amounts, FinanceReport as Report, FinanceReportBlock } from '@/lib/finance/engine';
 
 type Summary = Pick<Report, 'from' | 'to' | 'blocks' | 'unmapped' | 'totals' | 'excluded' | 'possibleDuplicates'>;

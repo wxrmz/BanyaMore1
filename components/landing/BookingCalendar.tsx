@@ -2,11 +2,11 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowIcon } from './ArrowIcon';
+import { ArrowIcon } from '@/components/landing/ArrowIcon';
 import { vladivostokDateTime } from '@/lib/vladivostokTime';
 import { buildBookingUrl, type CalendarBath, type CalendarDay, type CalendarSlot } from '@/lib/bookingUrl';
 import { minutesToTime, timeToMinutes } from '@/lib/freeWindows';
-import BathHouseMark from './BathHouseMark';
+import BathHouseMark from '@/components/landing/BathHouseMark';
 import { magneticRef } from '@/lib/magnetic';
 import { usePreloaderDone } from '@/lib/preloader';
 
@@ -109,7 +109,7 @@ export default function BookingCalendar() {
   const statusRef = useRef<'loading' | 'ready' | 'error'>('loading');
   const refitPanelRef = useRef<() => void>(() => {});
   const selectedTimePanelVisibleRef = useRef(false);
-  const deepLinkRef = useRef<{ bathId: string; date: string; time: string } | null>(null);
+  const [deepLink, setDeepLink] = useState<{ bathId: string; date: string; time: string } | null>(null);
   const [pendingStartTime, setPendingStartTime] = useState('');
   const [scrollToSchedule, setScrollToSchedule] = useState(false);
   const preloaderDone = usePreloaderDone();
@@ -426,28 +426,34 @@ export default function BookingCalendar() {
     setSelectedDurationMinutes(null);
   }, [selectedBath?.id, selectedDate]);
 
-  // Ссылка из уведомления о свободном окне: /app?window=big-1:2026-12-05:19:00.
+  // Ссылка из уведомления о свободном окне: /app?window=big-1:2026-12-05:19:00,
+  // и то же окно по кнопке «Забронировать» в первом экране приложения (событие).
   useEffect(() => {
-    const match = /^([a-z0-9-]+):(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2})$/.exec(new URLSearchParams(window.location.search).get('window') ?? '');
-    if (!match) return;
-    const [, bathId, date, time] = match;
-    deepLinkRef.current = { bathId, date, time };
-    if (date > todayDate()) setWeekStart(date);
+    const openWindow = (value: string) => {
+      const match = /^([a-z0-9-]+):(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2})$/.exec(value);
+      if (!match) return;
+      const [, bathId, date, time] = match;
+      setDeepLink({ bathId, date, time });
+      setWeekStart(date > todayDate() ? date : todayDate());
+    };
+    openWindow(new URLSearchParams(window.location.search).get('window') ?? '');
+    const handleWindow = (event: Event) => openWindow((event as CustomEvent<{ key?: string }>).detail?.key ?? '');
+    window.addEventListener('banyamore:select-calendar-window', handleWindow);
+    return () => window.removeEventListener('banyamore:select-calendar-window', handleWindow);
   }, []);
 
   useEffect(() => {
-    const link = deepLinkRef.current;
-    if (!link || status !== 'ready') return;
-    const bath = baths.find((item) => item.id === link.bathId);
-    const day = bath?.days.find((item) => item.date === link.date);
+    if (!deepLink || status !== 'ready') return;
+    const bath = baths.find((item) => item.id === deepLink.bathId);
+    const day = bath?.days.find((item) => item.date === deepLink.date);
     if (!bath || !day) return;
-    deepLinkRef.current = null;
+    setDeepLink(null);
     setSelectedBathId(bath.id);
     setSelectedDate(day.date);
     // Время ставим, только если окно ещё свободно; иначе гость видит этот день.
-    if (day.slots.some((slot) => slot.time === link.time && slot.available)) setPendingStartTime(link.time);
+    if (day.slots.some((slot) => slot.time === deepLink.time && slot.available)) setPendingStartTime(deepLink.time);
     setScrollToSchedule(true);
-  }, [baths, status]);
+  }, [baths, status, deepLink]);
 
   // Пока видна заставка, прокрутка страницы заблокирована.
   useEffect(() => {

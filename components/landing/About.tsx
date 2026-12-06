@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useInView } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowIcon } from './ArrowIcon';
+import { ArrowIcon } from '@/components/landing/ArrowIcon';
 import { useCloseOnBack } from '@/lib/useCloseOnBack';
 import { lightboxFigureTransition } from '@/lib/lightboxMotion';
 

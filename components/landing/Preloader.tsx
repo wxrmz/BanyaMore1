@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { markPreloaderDone } from '@/lib/preloader';
-import BathHouseMark from './BathHouseMark';
+import BathHouseMark from '@/components/landing/BathHouseMark';
 
 // Заставка держится, пока грузится фотография первого экрана, но не меньше
 // MIN_VISIBLE_MS от начала загрузки страницы (чтобы не мигала) и не дольше

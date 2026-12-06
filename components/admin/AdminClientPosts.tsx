@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import ClientPostCard from '@/components/ClientPostCard';
+import ClientPostCard from '@/components/client/ClientPostCard';
 import type { ClientPost, PostStatus, PostType } from '@/lib/clientContent';
 import {
   adminApi,
@@ -15,7 +15,7 @@ import {
   secondaryButton,
   textareaClass,
   uploadImage,
-} from './adminClientShared';
+} from '@/components/admin/adminClientShared';
 
 type Draft = Omit<ClientPost, 'id' | 'createdAt' | 'updatedAt'> & { id?: string };
 

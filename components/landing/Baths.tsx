@@ -2,8 +2,8 @@
 
 import { AnimatePresence, motion, useInView } from 'framer-motion';
 import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowIcon } from './ArrowIcon';
-import { PeopleIcon } from './BathIcons';
+import { ArrowIcon } from '@/components/landing/ArrowIcon';
+import { PeopleIcon } from '@/components/landing/BathIcons';
 import { useCloseOnBack } from '@/lib/useCloseOnBack';
 import { magneticRef } from '@/lib/magnetic';
 import { lightboxFigureTransition } from '@/lib/lightboxMotion';

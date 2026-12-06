@@ -1,8 +1,8 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
-import AdminGate from '@/components/AdminGate';
-import CleaningBoard from '@/components/CleaningBoard';
+import AdminGate from '@/components/admin/AdminGate';
+import CleaningBoard from '@/components/admin/CleaningBoard';
 
 type Settings = {
   preNotifyMinutes: number;

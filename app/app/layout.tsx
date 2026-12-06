@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import ForceDarkTheme from '@/components/client/ForceDarkTheme';
 
 export const metadata: Metadata = {
   title: 'Баня Море — свободные окна, события и уведомления',
@@ -14,13 +15,13 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
-// Блоки сайта (бани, календарь) следуют теме сайта; приложение всегда в тёмной.
-const FORCE_DARK = "document.documentElement.dataset.theme='dark'";
 
 export default function ClientAppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: FORCE_DARK }} />
+      {/* Блоки сайта (бани, календарь) следуют теме сайта; приложение всегда в тёмной.
+          При первой загрузке тему ставит theme-boot в корневом layout, при переходах — этот компонент. */}
+      <ForceDarkTheme />
       {children}
     </>
   );

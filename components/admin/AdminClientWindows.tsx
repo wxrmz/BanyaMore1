@@ -4,8 +4,8 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import type { WindowSettings } from '@/lib/clientWindows';
 import { BATH_IDS, BATH_NAMES, formatDayLabel, formatDuration, formatWindowEnd, type FreeWindow } from '@/lib/freeWindows';
 import { vladivostokDate } from '@/lib/vladivostokTime';
-import { HistoryTable, type HistoryEntry } from './AdminClientNotifications';
-import { adminApi, cardClass, eyebrowClass, inputClass, labelClass, primaryButton, secondaryButton } from './adminClientShared';
+import { HistoryTable, type HistoryEntry } from '@/components/admin/AdminClientNotifications';
+import { adminApi, cardClass, eyebrowClass, inputClass, labelClass, primaryButton, secondaryButton } from '@/components/admin/adminClientShared';
 
 type Payload = { settings: WindowSettings; windows: FreeWindow[] | null; history: HistoryEntry[] };
 

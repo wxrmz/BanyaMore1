@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Reveal from '@/components/client/Reveal';
 import { BATH_IDS, BATH_NAMES, DEFAULT_WINDOW_PREFS, type BathId, type WindowPrefs } from '@/lib/freeWindows';
 import { getExistingSubscription, isIosNeedsInstall, isPushSupported, subscribePush } from '@/lib/pushClient';
 import type { Categories, Category, SubscriberView } from '@/lib/clientSubscribers';
@@ -46,8 +47,22 @@ async function api(method: 'GET' | 'POST' | 'DELETE', body?: unknown, id?: strin
   return { status: response.status, ...payload };
 }
 
-const inputClass = 'mt-1 block h-12 w-full rounded-xl border border-[#d6a15f]/30 bg-[#0d0b08] px-3 text-base font-semibold text-[#f4eee4] [color-scheme:dark] focus:border-[#d6a15f] focus:outline-none';
-const labelClass = 'text-[12px] font-extrabold uppercase tracking-[0.14em] text-[#b9aea0]';
+const labelClass = 'block text-[12px] font-extrabold uppercase tracking-[0.14em] text-[#b9aea0]';
+const fieldClass = 'app-field block h-12 w-full rounded-xl border border-[#d6a15f]/30 bg-[#0d0b08] px-4 text-base font-semibold text-[#f4eee4] [color-scheme:dark] transition-colors duration-200 focus:border-[#d6a15f] focus:outline-none disabled:opacity-50';
+const inputClass = `mt-1 ${fieldClass}`;
+const SHEET_MS = 420;
+
+function DateField({ label, value, min, onChange }: { label: string; value?: string; min?: string; onChange: (value: string | undefined) => void }) {
+  return (
+    <label className="block min-w-0">
+      <span className={labelClass}>{label}</span>
+      <span className="relative mt-1 block">
+        <input type="date" value={value ?? ''} min={min} onChange={(event) => onChange(event.target.value || undefined)} onClick={(event) => { try { event.currentTarget.showPicker?.(); } catch { /* браузер сам откроет выбор даты */ } }} className={`${fieldClass} cursor-pointer ${value ? '' : 'is-empty'}`} />
+        {!value ? <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-base font-semibold text-[#8f8577]">Любая</span> : null}
+      </span>
+    </label>
+  );
+}
 
 export default function ClientNotifySettings() {
   const [open, setOpen] = useState(false);
@@ -60,6 +75,10 @@ export default function ClientNotifySettings() {
   const [marketing, setMarketing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  // Шторка: mounted — есть в DOM, shown — видна. Между ними идёт CSS-переход,
+  // из DOM убираем только после него, чтобы закрытие не обрывалось вспышкой.
+  const [mounted, setMounted] = useState(false);
+  const [shown, setShown] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const applyView = useCallback((next: SubscriberView) => {
@@ -87,11 +106,26 @@ export default function ClientNotifySettings() {
   }, [applyView]);
 
   useEffect(() => {
+    if (open) {
+      setMounted(true);
+      // Два кадра: сначала шторка встаёт в DOM в скрытом состоянии, потом включается переход.
+      let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => setShown(true)); });
+      return () => cancelAnimationFrame(frame);
+    }
+    setShown(false);
+    const timer = window.setTimeout(() => setMounted(false), SHEET_MS + 50);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (shown) dialogRef.current?.focus({ preventScroll: true });
+  }, [shown]);
+
+  useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
-    dialogRef.current?.focus();
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
@@ -101,7 +135,7 @@ export default function ClientNotifySettings() {
   function close() {
     setOpen(false);
     setMessage('');
-    if (window.location.hash === '#notify') history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (window.location.hash === '#notify') history.replaceState(history.state, '', window.location.pathname + window.location.search);
   }
 
   async function save() {
@@ -175,6 +209,8 @@ export default function ClientNotifySettings() {
   const enabledCount = view ? CATEGORY_LABELS.filter(({ id: category }) => view.categories[category]).length : 0;
 
   return (
+    <>
+    <Reveal>
     <section id="notifications" className="scroll-mt-20 rounded-2xl border border-[#d6a15f]/25 bg-[linear-gradient(140deg,#17120c,#0f0c09)] p-5 sm:p-7" aria-labelledby="notify-title">
       <p className="text-[12px] font-extrabold uppercase tracking-[0.2em] text-[#d6a15f]">Уведомления</p>
       <h2 id="notify-title" className="mt-2 font-serif text-3xl font-semibold text-[#f4eee4]">Узнавайте первыми</h2>
@@ -192,24 +228,31 @@ export default function ClientNotifySettings() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mt-5 inline-flex min-h-[52px] w-full items-center justify-center rounded-xl bg-[#d6a15f] px-6 text-base font-extrabold text-[#16110c] transition hover:bg-[#e5b374] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f3d09b] sm:w-auto"
+        className="mt-5 inline-flex min-h-[52px] w-full items-center justify-center rounded-xl bg-[#d6a15f] px-6 text-base font-extrabold text-[#16110c] transition duration-300 hover:bg-[#e5b374] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f3d09b] sm:w-auto"
       >
         {subscribed ? 'Настроить уведомления' : 'Включить уведомления'}
       </button>
+    </section>
+    </Reveal>
 
-      {open ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-6" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+      {/* Шторка вне Reveal: у анимируемого предка есть transform, и fixed считался бы от него. */}
+
+      {mounted ? (
+        <div
+          className={`fixed inset-0 z-50 flex items-end justify-center bg-black/70 transition-opacity duration-300 ease-out sm:items-center sm:p-6 ${shown ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+          onClick={(event) => { if (event.target === event.currentTarget) close(); }}
+        >
           <div
             ref={dialogRef}
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="notify-sheet-title"
-            className="max-h-[92svh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-3xl border border-[#d6a15f]/25 bg-[#110e0a] p-5 pb-[max(20px,env(safe-area-inset-bottom))] outline-none sm:rounded-3xl sm:p-7"
+            className={`max-h-[92svh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-3xl border border-[#d6a15f]/25 bg-[#110e0a] p-5 pb-[max(20px,env(safe-area-inset-bottom))] text-[#f4eee4] outline-none transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform sm:rounded-3xl sm:p-7 ${shown ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-100 sm:translate-y-6 sm:opacity-0'}`}
           >
             <div className="flex items-start justify-between gap-4">
               <h2 id="notify-sheet-title" className="font-serif text-2xl font-semibold text-[#f4eee4]">Настройки уведомлений</h2>
-              <button type="button" onClick={close} aria-label="Закрыть" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#d6a15f]/30 text-2xl leading-none text-[#f4eee4]">×</button>
+              <button type="button" onClick={close} aria-label="Закрыть" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#d6a15f]/30 text-2xl leading-none text-[#f4eee4] transition duration-200 hover:border-[#d6a15f] hover:bg-[#d6a15f]/10 active:scale-95">×</button>
             </div>
 
             {support === 'ios-install' ? (
@@ -227,7 +270,7 @@ export default function ClientNotifySettings() {
               <legend className={labelClass}>Что присылать</legend>
               <div className="mt-2 grid gap-2">
                 {CATEGORY_LABELS.map(({ id: category, label, hint }) => (
-                  <label key={category} className="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border border-[#d6a15f]/20 bg-[#0d0b08] px-4 py-2">
+                  <label key={category} className={`flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border px-4 py-2 transition-colors duration-300 ${categories[category] ? 'border-[#d6a15f]/60 bg-[#d6a15f]/[0.07]' : 'border-[#d6a15f]/20 bg-[#0d0b08]'}`}>
                     <input
                       type="checkbox"
                       checked={categories[category]}
@@ -243,15 +286,17 @@ export default function ClientNotifySettings() {
               </div>
             </fieldset>
 
-            {categories.windows ? (
-              <fieldset className="mt-5 rounded-2xl border border-[#d6a15f]/20 p-4">
+            {/* Блок всегда в DOM и плавно раскрывается; свёрнутый недоступен с клавиатуры (inert). */}
+            <div className={`app-collapse ${categories.windows ? 'is-open' : ''}`} inert={!categories.windows} aria-hidden={!categories.windows}>
+              <div>
+              <fieldset className="mt-5 min-w-0 rounded-2xl border border-[#d6a15f]/20 p-4">
                 <legend className={`${labelClass} px-1`}>Свободные окна</legend>
                 <p className="text-sm font-bold text-[#f4eee4]">Бани</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {BATH_IDS.map((bath) => {
                     const checked = prefs.baths === 'any' || prefs.baths.includes(bath);
                     return (
-                      <label key={bath} className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-bold ${checked ? 'border-[#d6a15f] text-[#f4eee4]' : 'border-[#d6a15f]/25 text-[#b9aea0]'}`}>
+                      <label key={bath} className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors duration-300 ${checked ? 'border-[#d6a15f] text-[#f4eee4]' : 'border-[#d6a15f]/25 text-[#b9aea0]'}`}>
                         <input type="checkbox" checked={checked} onChange={() => toggleBath(bath)} className="h-4 w-4 accent-[#d6a15f]" />
                         {BATH_NAMES[bath]}
                       </label>
@@ -261,18 +306,12 @@ export default function ClientNotifySettings() {
                 <p className="mt-1 text-xs text-[#8f8577]">{prefs.baths === 'any' ? 'Любая баня.' : 'Только выбранные бани.'}</p>
 
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className={labelClass}>Даты с</span>
-                    <input type="date" value={prefs.dateFrom ?? ''} onChange={(event) => setPrefs({ ...prefs, dateFrom: event.target.value || undefined })} className={inputClass} />
-                  </label>
-                  <label className="block">
-                    <span className={labelClass}>по</span>
-                    <input type="date" value={prefs.dateTo ?? ''} min={prefs.dateFrom} onChange={(event) => setPrefs({ ...prefs, dateTo: event.target.value || undefined })} className={inputClass} />
-                  </label>
+                  <DateField label="Даты с" value={prefs.dateFrom} onChange={(dateFrom) => setPrefs({ ...prefs, dateFrom })} />
+                  <DateField label="по" value={prefs.dateTo} min={prefs.dateFrom} onChange={(dateTo) => setPrefs({ ...prefs, dateTo })} />
                 </div>
-                <p className="mt-1 text-xs text-[#8f8577]">Одна дата — укажите её в обоих полях. Пусто — любые даты.</p>
+                <p className="mt-2 text-xs leading-5 text-[#8f8577]">Одна дата — укажите её в обоих полях. Пусто — любые даты.</p>
 
-                <label className="mt-4 block">
+                <label className="mt-4 block min-w-0">
                   <span className={labelClass}>Дни</span>
                   <select value={prefs.days} onChange={(event) => setPrefs({ ...prefs, days: event.target.value as WindowPrefs['days'] })} className={inputClass}>
                     <option value="any">Любые дни</option>
@@ -282,7 +321,7 @@ export default function ClientNotifySettings() {
                 </label>
 
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  <label className="block">
+                  <label className="block min-w-0">
                     <span className={labelClass}>Время с</span>
                     <select
                       value={prefs.timeFrom ?? ''}
@@ -293,7 +332,7 @@ export default function ClientNotifySettings() {
                       {TIMES.map((time) => <option key={time} value={time}>{time}</option>)}
                     </select>
                   </label>
-                  <label className="block">
+                  <label className="block min-w-0">
                     <span className={labelClass}>до</span>
                     <select
                       value={prefs.timeTo ?? ''}
@@ -307,7 +346,7 @@ export default function ClientNotifySettings() {
                   </label>
                 </div>
 
-                <label className="mt-4 block">
+                <label className="mt-4 block min-w-0">
                   <span className={labelClass}>Окно не короче</span>
                   <select value={prefs.minDurationMinutes} onChange={(event) => setPrefs({ ...prefs, minDurationMinutes: Number(event.target.value) })} className={inputClass}>
                     {DURATIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes / 60} ч</option>)}
@@ -326,7 +365,8 @@ export default function ClientNotifySettings() {
                   ))}
                 </div>
               </fieldset>
-            ) : null}
+              </div>
+            </div>
 
             <div className="mt-5 grid gap-3 text-sm leading-6 text-[#d8cfc2]">
               <label className="flex cursor-pointer items-start gap-3">
@@ -342,14 +382,16 @@ export default function ClientNotifySettings() {
               </label>
             </div>
 
-            <p aria-live="polite" className="mt-4 min-h-[24px] text-sm font-bold text-[#f3d09b]">{message}</p>
+            <p aria-live="polite" className="mt-4 min-h-[24px] text-sm font-bold text-[#f3d09b]">
+              {message ? <span key={message} className="app-rise block">{message}</span> : null}
+            </p>
 
             <div className="mt-2 grid gap-3">
               <button
                 type="button"
                 onClick={save}
                 disabled={busy || support !== 'ok'}
-                className="inline-flex min-h-[52px] items-center justify-center rounded-xl bg-[#d6a15f] px-6 text-base font-extrabold text-[#16110c] transition hover:bg-[#e5b374] disabled:opacity-55"
+                className="inline-flex min-h-[52px] items-center justify-center rounded-xl bg-[#d6a15f] px-6 text-base font-extrabold text-[#16110c] transition duration-300 hover:bg-[#e5b374] active:scale-[0.98] disabled:opacity-55"
               >
                 {busy ? 'Сохраняем…' : subscribed ? 'Сохранить' : 'Включить уведомления'}
               </button>
@@ -358,7 +400,7 @@ export default function ClientNotifySettings() {
                   type="button"
                   onClick={unsubscribeAll}
                   disabled={busy}
-                  className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[#e07a5f]/50 px-6 text-sm font-extrabold text-[#f0a08a] transition hover:bg-[#e07a5f]/10 disabled:opacity-55"
+                  className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[#e07a5f]/50 px-6 text-sm font-extrabold text-[#f0a08a] transition duration-300 hover:bg-[#e07a5f]/10 active:scale-[0.98] disabled:opacity-55"
                 >
                   Отключить все уведомления
                 </button>
@@ -367,6 +409,6 @@ export default function ClientNotifySettings() {
           </div>
         </div>
       ) : null}
-    </section>
+    </>
   );
 }

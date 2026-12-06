@@ -23,9 +23,9 @@ export default function ClientPostCard({ post }: { post: Pick<ClientPost, 'id' |
   const external = post.ctaUrl ? /^https?:\/\//i.test(post.ctaUrl) : false;
   const ctaUrl = post.ctaUrl && (external || /^\/app(?:[/?#]|$)/.test(post.ctaUrl)) ? post.ctaUrl : undefined;
   return (
-    <article id={`post-${post.id}`} className="scroll-mt-24 overflow-hidden rounded-2xl border border-[#d6a15f]/20 bg-[#120f0b] shadow-[0_24px_60px_rgba(0,0,0,0.35)]">
+    <article id={`post-${post.id}`} className="group scroll-mt-24 overflow-hidden rounded-2xl border border-[#d6a15f]/20 bg-[#120f0b] shadow-[0_24px_60px_rgba(0,0,0,0.35)]">
       {post.image ? (
-        <img src={post.image} alt="" loading="lazy" decoding="async" className="aspect-[16/10] w-full object-cover" />
+        <img src={post.image} alt="" loading="lazy" decoding="async" className="aspect-[16/10] w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]" />
       ) : null}
       <div className="p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#d6a15f]">
@@ -54,7 +54,7 @@ export default function ClientPostCard({ post }: { post: Pick<ClientPost, 'id' |
           <a
             href={ctaUrl}
             {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-            className="mt-5 inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#d6a15f] px-6 text-[15px] font-extrabold text-[#16110c] transition hover:bg-[#e5b374] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f3d09b]"
+            className="mt-5 inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#d6a15f] px-6 text-[15px] font-extrabold text-[#16110c] transition duration-300 hover:bg-[#e5b374] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f3d09b]"
           >
             {post.type === 'event' ? 'Записаться' : 'Подробнее'}
           </a>

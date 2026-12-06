@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { buttonClass, FinancePeriodPicker, formatMoney, inputClass, primaryButtonClass, useFinancePeriod } from '@/components/FinanceShell';
+import { buttonClass, FinancePeriodPicker, formatMoney, inputClass, primaryButtonClass, useFinancePeriod } from '@/components/finance/FinanceShell';
 import type { CommentRule, FinancePayment } from '@/lib/finance/defaultMapping';
 import type { AccountStat, ArticleStat, FinanceOperation, FinanceReportBlock, ItemStat } from '@/lib/finance/engine';
 import type { FinanceBlockId, FinanceRowDef } from '@/lib/finance/structure';

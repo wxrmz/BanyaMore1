@@ -1,11 +1,11 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import AdminAvailabilityCalendar from '@/components/AdminAvailabilityCalendar';
-import AdminCalendarNoteEditor from '@/components/AdminCalendarNoteEditor';
-import AdminOperationsPanel, { AdminCopyTextsPanel, type AdminCopyData } from '@/components/AdminOperationsPanel';
-import AdminCopyTextsOnlyPanel from '@/components/AdminCopyTextsOnlyPanel';
-import AdminNav from '@/components/AdminNav';
+import AdminAvailabilityCalendar from '@/components/admin/AdminAvailabilityCalendar';
+import AdminCalendarNoteEditor from '@/components/admin/AdminCalendarNoteEditor';
+import AdminOperationsPanel, { AdminCopyTextsPanel, type AdminCopyData } from '@/components/admin/AdminOperationsPanel';
+import AdminCopyTextsOnlyPanel from '@/components/admin/AdminCopyTextsOnlyPanel';
+import AdminNav from '@/components/admin/AdminNav';
 import {
   type AdminAccess,
   type AdminRole,

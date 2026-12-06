@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, useScroll, useTransform } from 'framer-motion';
-import { heroReveal } from './heroReveal';
+import { heroReveal } from '@/components/landing/heroReveal';
 import { usePreloaderDone } from '@/lib/preloader';
 import { attachNotchedFrame } from '@/lib/notchedFrame';
 

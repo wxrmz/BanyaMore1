@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AdminCopyTextsPanel, type AdminCopyData } from './AdminOperationsPanel';
+import { AdminCopyTextsPanel, type AdminCopyData } from '@/components/admin/AdminOperationsPanel';
 import { shiftIsoDate } from '@/lib/adminDateRange';
 import { vladivostokDate } from '@/lib/vladivostokTime';
 

@@ -1,14 +1,14 @@
-import Navbar from '@/components/Navbar';
-import Hero from '@/components/Hero';
-import About from '@/components/About';
-import Baths from '@/components/Baths';
-import BookingCalendar from '@/components/BookingCalendar';
-import Gallery from '@/components/Gallery';
-import Contacts from '@/components/Contacts';
-import Footer from '@/components/Footer';
-import ScrollToTopOnLoad from '@/components/ScrollToTopOnLoad';
-import ScrollToTopButton from '@/components/ScrollToTopButton';
-import Preloader from '@/components/Preloader';
+import Navbar from '@/components/landing/Navbar';
+import Hero from '@/components/landing/Hero';
+import About from '@/components/landing/About';
+import Baths from '@/components/landing/Baths';
+import BookingCalendar from '@/components/landing/BookingCalendar';
+import Gallery from '@/components/landing/Gallery';
+import Contacts from '@/components/landing/Contacts';
+import Footer from '@/components/landing/Footer';
+import ScrollToTopOnLoad from '@/components/landing/ScrollToTopOnLoad';
+import ScrollToTopButton from '@/components/landing/ScrollToTopButton';
+import Preloader from '@/components/landing/Preloader';
 
 export default function Home() {
   return (
