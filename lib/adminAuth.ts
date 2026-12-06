@@ -1,9 +1,10 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { cookies } from 'next/headers';
-import { isSameOriginRequest as matchesAdminOrigin } from './adminRequestOrigin';
-import type { AdminRole } from './adminRoles';
-import { getClientIp } from './clientIp';
-import { isSessionRevoked, revokeSession } from './adminSessionRevocation';
+import { NextResponse } from 'next/server';
+import { isSameOriginRequest as matchesAdminOrigin } from './adminRequestOrigin.ts';
+import type { AdminRole, WorkerPermissions } from './adminRoles.ts';
+import { isSessionRevoked, revokeSession } from './adminSessionRevocation.ts';
+import { getWorkerSync, passwordFingerprint, verifyWorkerCredentials } from './workers.ts';
 
 const COOKIE_NAME = 'banyamore-admin-session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 12;
@@ -19,9 +20,13 @@ const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 export type AdminIdentity = {
   login: string;
   role: AdminRole;
+  /** Only for role 'worker'. */
+  workerId?: string;
+  name?: string;
+  permissions?: WorkerPermissions;
 };
 
-type AdminAccount = AdminIdentity & { password: string };
+type AdminAccount = { login: string; role: AdminRole; password: string };
 
 const isAdminRole = (value: unknown): value is AdminRole =>
   value === 'admin' || value === 'owner' || value === 'director' || value === 'copy';
@@ -99,12 +104,11 @@ const sign = (value: string) => {
   return createHmac('sha256', sessionSecret).update(value).digest('hex');
 };
 
-const safeEqual = (left: string, right: string) => {
-  const leftBuffer = Buffer.from(left);
-  const rightBuffer = Buffer.from(right);
+const digest = (value: string) => createHash('sha256').update(value).digest();
 
-  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
-};
+const safeEqual = (left: string, right: string) => timingSafeEqual(digest(left), digest(right));
+
+const accountFingerprint = (password: string) => sign(`pw:${password}`).slice(0, 16);
 
 export const isAdminAuthConfigured = () => {
   try {
@@ -112,6 +116,15 @@ export const isAdminAuthConfigured = () => {
     return true;
   } catch {
     return false;
+  }
+};
+
+/** Logins of env-configured accounts (worker logins must not collide with them). */
+export const adminAccountLogins = (): string[] => {
+  try {
+    return requireAdminConfig().accounts.map((account) => account.login);
+  } catch {
+    return [];
   }
 };
 
@@ -130,7 +143,10 @@ export const authenticateAdminCredentials = (login: string, password: string): A
     }
   }
 
-  return null;
+  const worker = verifyWorkerCredentials(login, password);
+  return worker
+    ? { login: worker.login, role: 'worker', workerId: worker.id, name: worker.name, permissions: worker.permissions }
+    : null;
 };
 
 export const isLoginRateLimited = (key: string) => {
@@ -178,15 +194,23 @@ export const clearFailedLogins = (key: string) => {
   loginAttempts.delete(key);
 };
 
-export const getClientRateLimitKey = (request: Request) => getClientIp(request);
+export { getClientRateLimitKey } from './clientIp.ts';
 
-const createSessionValue = (identity: AdminIdentity, maxAgeSeconds: number) => {
+export const createSessionValue = (identity: AdminIdentity, maxAgeSeconds: number) => {
+  const worker = identity.role === 'worker' && identity.workerId ? getWorkerSync(identity.workerId) : null;
+  if (identity.role === 'worker' && !worker) throw new Error('Unknown worker.');
+  const account = identity.role === 'worker'
+    ? null
+    : requireAdminConfig().accounts.find((candidate) => candidate.login === identity.login && candidate.role === identity.role);
+  if (identity.role !== 'worker' && !account) throw new Error('Unknown account.');
   const payload = Buffer.from(
     JSON.stringify({
       login: identity.login,
       role: identity.role,
       sid: randomUUID(),
       expiresAt: Date.now() + maxAgeSeconds * 1000,
+      ...(worker ? { workerId: worker.id, pw: passwordFingerprint(worker.passwordHash) } : {}),
+      ...(account ? { pw: accountFingerprint(account.password) } : {}),
     }),
   ).toString('base64url');
 
@@ -198,6 +222,8 @@ type SessionPayload = {
   role?: AdminRole;
   sid?: string;
   expiresAt?: number;
+  workerId?: string;
+  pw?: string;
 };
 
 const readSignedSession = (sessionValue: string | undefined): SessionPayload | null => {
@@ -230,11 +256,27 @@ export const getAdminSessionFromValue = (sessionValue: string | undefined): Admi
     }
 
     const { accounts } = requireAdminConfig();
+
+    if (session.role === 'worker') {
+      // Re-checked on every request: a deleted, disabled or re-passworded worker is logged out.
+      const worker = typeof session.workerId === 'string' ? getWorkerSync(session.workerId) : null;
+      if (!worker || worker.disabled || session.pw !== passwordFingerprint(worker.passwordHash)) return null;
+      return {
+        login: worker.login,
+        role: 'worker',
+        workerId: worker.id,
+        name: worker.name,
+        permissions: { ...worker.permissions },
+      };
+    }
+
     const account = accounts.find(
       (candidate) => candidate.login === session.login && candidate.role === session.role,
     );
 
-    return account ? { login: account.login, role: account.role } : null;
+    return account && session.pw === accountFingerprint(account.password)
+      ? { login: account.login, role: account.role }
+      : null;
   } catch {
     return null;
   }
@@ -246,8 +288,46 @@ export async function getAdminSession() {
   return getAdminSessionFromValue(cookieStore.get(COOKIE_NAME)?.value);
 }
 
+/** True for staff sessions only (workers do not count). */
 export async function hasAdminSession() {
-  return (await getAdminSession()) !== null;
+  const session = await getAdminSession();
+  return session !== null && session.role !== 'worker';
+}
+
+const OWNER_LEVEL: AdminRole[] = ['owner', 'director'];
+// 'copy' only reaches routes that list it explicitly.
+const DEFAULT_ROLES: AdminRole[] = ['admin', 'owner', 'director'];
+
+/**
+ * Guard for API routes. Returns the session or a ready 401/403 response.
+ * - roles: allowed roles; 'owner' and 'director' are equivalent (owner-level). Default: admin, owner, director (not 'copy', not 'worker').
+ * - permission: workers are admitted only with this permission (and admitted even if roles omits 'worker').
+ * - mutating: same-origin check; default true for any method except GET/HEAD.
+ */
+export async function requireSession(
+  request: Request,
+  options: { roles?: AdminRole[]; permission?: keyof WorkerPermissions; mutating?: boolean } = {},
+): Promise<{ session: AdminIdentity; response?: undefined } | { response: NextResponse; session?: undefined }> {
+  const mutating = options.mutating ?? !['GET', 'HEAD'].includes(request.method.toUpperCase());
+  if (mutating && !isSameOriginRequest(request)) {
+    return { response: NextResponse.json({ ok: false, message: 'Forbidden.' }, { status: 403 }) };
+  }
+
+  const session = await getAdminSession();
+  if (!session) {
+    return { response: NextResponse.json({ ok: false, message: 'Требуется вход.' }, { status: 401 }) };
+  }
+
+  const roles = new Set(options.roles ?? DEFAULT_ROLES);
+  if (OWNER_LEVEL.some((role) => roles.has(role))) OWNER_LEVEL.forEach((role) => roles.add(role));
+  if (options.permission) roles.add('worker');
+
+  const allowed = roles.has(session.role)
+    && (session.role !== 'worker' || !options.permission || session.permissions?.[options.permission] === true);
+
+  return allowed
+    ? { session }
+    : { response: NextResponse.json({ ok: false, message: 'Недостаточно прав.' }, { status: 403 }) };
 }
 
 export async function setAdminSessionCookie(identity: AdminIdentity, remember = false) {

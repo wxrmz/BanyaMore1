@@ -30,6 +30,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, message: 'Too many login attempts.' }, { status: 429 });
   }
 
+  recordFailedLogin(rateLimitKey);
+
   let body: unknown;
 
   try {
@@ -52,7 +54,6 @@ export async function POST(request: Request) {
       : null;
 
   if (!identity) {
-    recordFailedLogin(rateLimitKey);
     return NextResponse.json({ ok: false, message: 'Неверный логин или пароль.' }, { status: 401 });
   }
 
@@ -63,5 +64,8 @@ export async function POST(request: Request) {
     ok: true,
     role: identity.role,
     access: getAdminAccess(identity.role),
+    ...(identity.role === 'worker'
+      ? { redirect: '/worker', name: identity.name, permissions: identity.permissions }
+      : {}),
   });
 }

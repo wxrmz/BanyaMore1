@@ -1,3 +1,5 @@
+import { timeToMinutes } from './freeWindows.ts';
+
 export type AvailabilitySlotStatus = {
   time: string;
   available: boolean;
@@ -16,11 +18,6 @@ export type AvailabilityRecord = {
   seance_length?: number;
   length?: number;
   technical_break_duration?: number;
-};
-
-const timeToMinutes = (time: string) => {
-  const [hours, minutes] = time.split(':').map(Number);
-  return hours * 60 + minutes;
 };
 
 const isoDayNumber = (value: string) => {

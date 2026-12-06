@@ -1,3 +1,5 @@
+import { vladivostokDate } from './vladivostokTime.ts';
+
 type QueueTask<T> = {
   run: () => Promise<T>;
   resolve: (value: T | PromiseLike<T>) => void;
@@ -181,13 +183,6 @@ export function cachedYclientsValue<T>(
   return promise;
 }
 
-const vladivostokToday = () => new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Vladivostok',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-}).format(new Date());
-
 export function yclientsCacheTtlMs(path: string) {
   if (/^\/(?:services|service_categories|goods|storages)\//.test(path)) return 10 * 60_000;
   if (path.startsWith('/visit/loyalty/transactions/')) return 60 * 60_000;
@@ -197,6 +192,6 @@ export function yclientsCacheTtlMs(path: string) {
     /^(\d{4})(\d{2})(\d{2})$/,
     '$1-$2-$3',
   );
-  if (endDate && endDate < vladivostokToday()) return 5 * 60_000;
+  if (endDate && endDate < vladivostokDate()) return 5 * 60_000;
   return 30_000;
 }

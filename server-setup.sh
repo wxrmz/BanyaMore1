@@ -47,7 +47,8 @@ id "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sb
 mkdir -p "$APP_DIR"
 rsync -a --delete \
   --exclude '.env.local' --exclude 'data/' --exclude 'node_modules/' \
-  --exclude 'server-setup.sh.log' \
+  --exclude '.git/' --exclude 'output/' --exclude 'assets-source/' --exclude '.claude/' \
+  --exclude '.DS_Store' --exclude '*.tsbuildinfo' --exclude 'server-setup.sh.log' \
   "$SRC_DIR/" "$APP_DIR/"
 mkdir -p "$APP_DIR/data"
 # Первый запуск: переносим стартовые данные, существующие не трогаем.
@@ -115,6 +116,7 @@ log "Устанавливаю зависимости и собираю сайт 
 build_site
 
 log "Настраиваю автозапуск (systemd)"
+sudo -u "$APP_USER" mkdir -p "$APP_DIR/node_modules/.cache/next/cache"
 cat > /etc/systemd/system/banyamore.service <<UNIT
 [Unit]
 Description=Banya More website (Next.js)
@@ -131,9 +133,9 @@ Restart=always
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=full
+ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=$APP_DIR
+ReadWritePaths=$APP_DIR/data -$APP_DIR/node_modules/.cache/next/cache
 
 [Install]
 WantedBy=multi-user.target
@@ -170,6 +172,11 @@ server {
         proxy_pass http://127.0.0.1:$PORT;
     }
 
+    location = /api/admin/client-app/upload {
+        client_max_body_size 6m;
+        proxy_pass http://127.0.0.1:$PORT;
+    }
+
     location = /api/yclients/availability {
         limit_req zone=banyamore_calendar burst=20 nodelay;
         limit_req_status 429;
@@ -181,6 +188,9 @@ server {
     }
 }
 NGX
+fi
+if ! grep -q 'client-app/upload' /etc/nginx/sites-available/banyamore; then
+  sed -i "s|^    location / {|    location = /api/admin/client-app/upload {\n        client_max_body_size 6m;\n        proxy_pass http://127.0.0.1:$PORT;\n    }\n\n    location / {|" /etc/nginx/sites-available/banyamore
 fi
 ln -sf /etc/nginx/sites-available/banyamore /etc/nginx/sites-enabled/banyamore
 rm -f /etc/nginx/sites-enabled/default

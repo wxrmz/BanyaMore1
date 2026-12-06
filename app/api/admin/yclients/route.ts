@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/adminAuth';
 import {
-  dateInVladivostok,
   getAdminDailyReportAccess,
   isAdminReportRangeWithinLimit,
   MAX_ADMIN_REPORT_RANGE_DAYS,
@@ -9,6 +8,7 @@ import {
   reportRangeDays,
 } from '@/lib/adminDateRange';
 import { getAdminAccess } from '@/lib/adminRoles';
+import { vladivostokDate } from '@/lib/vladivostokTime';
 import { getAdminDashboard, YclientsReportsError } from '@/lib/yclientsReports';
 import { stripToCopyTexts } from '@/lib/adminDashboardAccess';
 
@@ -33,11 +33,14 @@ export async function GET(request: Request) {
   if (!session) {
     return NextResponse.json({ ok: false, message: 'Требуется вход в админ-панель.' }, { status: 401 });
   }
+  if (session.role === 'worker') {
+    return NextResponse.json({ ok: false, message: 'Недостаточно прав.' }, { status: 403 });
+  }
 
   const search = new URL(request.url).searchParams;
   const access = getAdminAccess(session.role);
   const requestTime = new Date();
-  const date = search.get('date') || dateInVladivostok(requestTime);
+  const date = search.get('date') || vladivostokDate(requestTime);
   const from = search.get('from') || date;
   const to = search.get('to') || from;
 
@@ -89,7 +92,7 @@ export async function GET(request: Request) {
   try {
     const dailyAccess = session.role === 'admin'
       ? getAdminDailyReportAccess(date, requestTime)
-      : { allowed: true, reason: 'today' as const, closesAt: null, today: dateInVladivostok(requestTime), yesterday: '' };
+      : { allowed: true, reason: 'today' as const, closesAt: null, today: vladivostokDate(requestTime), yesterday: '' };
     if (!access.fullReports && !dailyAccess.allowed) {
       return NextResponse.json(
         { ok: false, message: 'Администратору недоступны дни раньше вчерашнего по времени Владивостока.' },

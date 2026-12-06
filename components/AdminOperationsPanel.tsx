@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AvailabilityBath, buildFreeWindowsFromAvailability } from '@/lib/availabilityCopyText';
 import { getAdminReportDeadlineDelays, shiftIsoDate } from '@/lib/adminDateRange';
+import { vladivostokDate } from '@/lib/vladivostokTime';
 
 type DailyReport = {
   date: string;
@@ -116,9 +117,6 @@ export type AdminCopyData = {
   copyText: { freeWindows: string; occupiedTimes: string; occupiedBaths: string };
 };
 
-const localDate = () => new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Vladivostok', year: 'numeric', month: '2-digit', day: '2-digit',
-}).format(new Date());
 const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
 const compactMoney = new Intl.NumberFormat('ru-RU', {
   style: 'currency',
@@ -244,7 +242,7 @@ export function ThemedDatePicker({
   const [open, setOpen] = useState(false);
   const [view, setView] = useState({ year: selected.year, month: selected.month });
   const rootRef = useRef<HTMLDivElement>(null);
-  const todayValue = currentDate ?? localDate();
+  const todayValue = currentDate ?? vladivostokDate();
 
   useEffect(() => {
     if (!open) setView({ year: selected.year, month: selected.month });
@@ -882,7 +880,7 @@ export default function AdminOperationsPanel({
   onCopyData?: (value: AdminCopyData | null) => void;
   afterFinancialReport?: ReactNode;
 }) {
-  const [today, setToday] = useState(localDate);
+  const [today, setToday] = useState(vladivostokDate);
   /**
    * Администратору закрыто только прошлое глубже вчерашнего дня: вчера,
    * сегодня и любой следующий день открыты, поэтому граница одна — нижняя.
@@ -918,7 +916,7 @@ export default function AdminOperationsPanel({
   }, [allowPeriod, mode]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setToday(localDate()), 60_000);
+    const timer = window.setInterval(() => setToday(vladivostokDate()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
 

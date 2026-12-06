@@ -4,42 +4,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowIcon } from './ArrowIcon';
 import { vladivostokDateTime } from '@/lib/vladivostokTime';
+import { buildBookingUrl, type CalendarBath, type CalendarDay, type CalendarSlot } from '@/lib/bookingUrl';
+import { minutesToTime, timeToMinutes } from '@/lib/freeWindows';
 import BathHouseMark from './BathHouseMark';
 import { magneticRef } from '@/lib/magnetic';
-
-type CalendarSlot = {
-  time: string;
-  available: boolean;
-  canStartBooking?: boolean;
-  status?: 'free' | 'busy' | 'cleaning';
-  service?: string;
-  serviceId?: number;
-  staff?: string;
-  staffId?: number;
-};
-
-type CalendarDay = {
-  date: string;
-  label: string;
-  weekday: string;
-  freeCount: number;
-  slots: CalendarSlot[];
-};
-
-type CalendarBath = {
-  id: string;
-  title: string;
-  freeCount: number;
-  staffId: number;
-  bookingServices: BookingService[];
-  days: CalendarDay[];
-};
-
-type BookingService = {
-  durationMinutes: number;
-  label: string;
-  serviceId: number;
-};
+import { usePreloaderDone } from '@/lib/preloader';
 
 type AvailabilityResponse = {
   ok: boolean;
@@ -105,19 +74,6 @@ const normalizeSlots = (slots: CalendarSlot[] = []) => {
   return FULL_DAY_TIMES.map((time) => byTime.get(time) ?? { time, available: false });
 };
 
-const timeToMinutes = (time: string) => {
-  const [hours, minutes] = time.split(':').map(Number);
-  return hours * 60 + minutes;
-};
-
-const minutesToTime = (minutes: number) => {
-  const dayMinutes = 24 * 60;
-  const normalizedMinutes = ((minutes % dayMinutes) + dayMinutes) % dayMinutes;
-  const hours = `${Math.floor(normalizedMinutes / 60)}`.padStart(2, '0');
-  const minute = `${normalizedMinutes % 60}`.padStart(2, '0');
-  return `${hours}:${minute}`;
-};
-
 const isPastSlotTime = (date: string, time: string, currentDate: string, currentMinutes: number) => {
   if (date < currentDate) {
     return true;
@@ -128,20 +84,6 @@ const isPastSlotTime = (date: string, time: string, currentDate: string, current
   }
 
   return timeToMinutes(time) + SLOT_INTERVAL_MINUTES <= currentMinutes;
-};
-
-const formatWidgetDateTime = (date: string, time: string) => {
-  const [year, month, day] = date.split('-');
-  const [hours, minutes] = time.split(':');
-  return `${year.slice(2)}${day}${month}${hours}${minutes}`;
-};
-
-const buildBookingUrl = (baseUrl: string, companyId: string, bath: CalendarBath, date: string, time: string, service: BookingService) => {
-  const url = new URL(baseUrl);
-  // Сразу шаг «Детали записи»: баня, услуга и время уже выбраны на сайте.
-  url.pathname = `/company/${companyId}/create-record/record`;
-  url.searchParams.set('o', `m${bath.staffId}s${service.serviceId}d${formatWidgetDateTime(date, time)}`);
-  return url.toString();
 };
 
 // Плавное изменение высоты карточки записи, когда расписание сменяется
@@ -167,6 +109,10 @@ export default function BookingCalendar() {
   const statusRef = useRef<'loading' | 'ready' | 'error'>('loading');
   const refitPanelRef = useRef<() => void>(() => {});
   const selectedTimePanelVisibleRef = useRef(false);
+  const deepLinkRef = useRef<{ bathId: string; date: string; time: string } | null>(null);
+  const [pendingStartTime, setPendingStartTime] = useState('');
+  const [scrollToSchedule, setScrollToSchedule] = useState(false);
+  const preloaderDone = usePreloaderDone();
   const [baths, setBaths] = useState<CalendarBath[]>([]);
   const [selectedBathId, setSelectedBathId] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
@@ -479,6 +425,43 @@ export default function BookingCalendar() {
     setSelectedStartTime('');
     setSelectedDurationMinutes(null);
   }, [selectedBath?.id, selectedDate]);
+
+  // Ссылка из уведомления о свободном окне: /app?window=big-1:2026-12-05:19:00.
+  useEffect(() => {
+    const match = /^([a-z0-9-]+):(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2})$/.exec(new URLSearchParams(window.location.search).get('window') ?? '');
+    if (!match) return;
+    const [, bathId, date, time] = match;
+    deepLinkRef.current = { bathId, date, time };
+    if (date > todayDate()) setWeekStart(date);
+  }, []);
+
+  useEffect(() => {
+    const link = deepLinkRef.current;
+    if (!link || status !== 'ready') return;
+    const bath = baths.find((item) => item.id === link.bathId);
+    const day = bath?.days.find((item) => item.date === link.date);
+    if (!bath || !day) return;
+    deepLinkRef.current = null;
+    setSelectedBathId(bath.id);
+    setSelectedDate(day.date);
+    // Время ставим, только если окно ещё свободно; иначе гость видит этот день.
+    if (day.slots.some((slot) => slot.time === link.time && slot.available)) setPendingStartTime(link.time);
+    setScrollToSchedule(true);
+  }, [baths, status]);
+
+  // Пока видна заставка, прокрутка страницы заблокирована.
+  useEffect(() => {
+    if (!scrollToSchedule || !preloaderDone) return;
+    setScrollToSchedule(false);
+    document.getElementById('schedule')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [scrollToSchedule, preloaderDone]);
+
+  // Объявлен после сброса выше: в том же проходе время ставится уже после сброса.
+  useEffect(() => {
+    if (!pendingStartTime) return;
+    setSelectedStartTime(pendingStartTime);
+    setPendingStartTime('');
+  }, [pendingStartTime]);
 
   useEffect(() => {
     if (!selectedDay || !selectedStartTime) {

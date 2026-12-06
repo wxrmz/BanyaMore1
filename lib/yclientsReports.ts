@@ -269,7 +269,8 @@ const userToken = () => process.env.YCLIENTS_USER_TOKEN;
 const messageFromMeta = (meta: YclientsEnvelope<unknown>['meta']) =>
   meta && !Array.isArray(meta) && typeof meta.message === 'string' ? meta.message : '';
 
-async function yclientsRequest<T>(path: string, init?: RequestInit): Promise<T> {
+/** `force` skips the shared GET cache (finance sync button keeps its own cache). */
+export async function yclientsRequest<T>(path: string, init?: RequestInit, options: { force?: boolean } = {}): Promise<T> {
   const partner = partnerToken();
   const user = userToken();
   if (!partner || !user) {
@@ -313,15 +314,17 @@ async function yclientsRequest<T>(path: string, init?: RequestInit): Promise<T> 
     return envelope.data;
   };
 
-  return method === 'GET'
+  return method === 'GET' && !options.force
     ? cachedYclientsValue(`user:${path}`, yclientsCacheTtlMs(path), load)
     : load();
 }
 
-async function fetchPages<T>(makePath: (page: number, count: number) => string, count: number) {
+export const YCLIENTS_COMPANY_ID = COMPANY_ID;
+
+export async function fetchPages<T>(makePath: (page: number, count: number) => string, count: number, options: { force?: boolean } = {}) {
   const result: T[] = [];
   for (let page = 1; page <= 100; page += 1) {
-    const batch = await yclientsRequest<T[]>(makePath(page, count));
+    const batch = await yclientsRequest<T[]>(makePath(page, count), undefined, options);
     result.push(...batch);
     if (batch.length < count) break;
   }

@@ -4,7 +4,7 @@ import {
   readCalendarNote,
   writeCalendarNote,
 } from '@/lib/calendarNote';
-import { hasAdminSession, isSameOriginRequest } from '@/lib/adminAuth';
+import { requireSession } from '@/lib/adminAuth';
 import { readJsonBody, RequestBodyTooLargeError } from '@/lib/requestBody';
 
 export const runtime = 'nodejs';
@@ -21,16 +21,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!isSameOriginRequest(request)) {
-    return NextResponse.json({ ok: false, message: 'Forbidden.' }, { status: 403 });
-  }
-
-  if (!(await hasAdminSession())) {
-    return NextResponse.json(
-      { ok: false, message: 'Нужно войти в админ-панель.' },
-      { status: 401 },
-    );
-  }
+  const auth = await requireSession(request);
+  if (auth.response) return auth.response;
 
   let body: unknown;
 

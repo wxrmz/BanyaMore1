@@ -5630,3 +5630,108 @@ html[data-theme='light'] .bath-loader {
     --u: calc(100vw / 1903);
   }
 }
+
+.finance-print {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  body *:not(:has(.finance-print)):not(.finance-print):not(.finance-print *) {
+    display: none !important;
+  }
+
+  body *:has(.finance-print) {
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+  }
+
+  .finance-print {
+    display: block;
+    font-family: Calibri, Carlito, Arial, sans-serif;
+    font-weight: 700;
+    color: #000;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .finance-print table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 7.4pt;
+    line-height: 1.05;
+  }
+
+  .finance-print td,
+  .finance-print th {
+    border: 0.5pt solid #000;
+    padding: 0.15mm 1.2mm;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .finance-print .sheet-num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .finance-print .sheet-edge th {
+    background: #000;
+    color: #fff;
+    text-align: center;
+    padding: 0.6mm 1.2mm;
+  }
+
+  .finance-print .sheet-edge .sheet-month {
+    font-size: 15pt;
+    line-height: 1.1;
+  }
+
+  .finance-print .sheet-block td,
+  .finance-print .sheet-total td:first-child,
+  .finance-print .sheet-summary td:first-child {
+    text-align: center;
+  }
+
+  .finance-print .sheet-block.sheet-large td {
+    font-size: 12pt;
+    padding: 1mm;
+  }
+
+  .finance-print .sheet-total td:first-child {
+    font-size: 6pt;
+  }
+
+  .finance-print .sheet-summary td {
+    padding-top: 0.5mm;
+    padding-bottom: 0.5mm;
+  }
+
+  .finance-print tfoot {
+    display: table-row-group;
+  }
+
+  .finance-print tr {
+    break-inside: avoid;
+  }
+}

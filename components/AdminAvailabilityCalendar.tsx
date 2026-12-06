@@ -4,32 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowIcon } from './ArrowIcon';
 import { vladivostokDate, vladivostokMinutes } from '@/lib/vladivostokTime';
-
-type CalendarSlot = {
-  time: string;
-  available: boolean;
-  canStartBooking?: boolean;
-  status?: 'free' | 'busy' | 'cleaning';
-};
-
-type BookingService = {
-  durationMinutes: number;
-  label: string;
-  serviceId: number;
-};
-
-type CalendarDay = {
-  date: string;
-  slots: CalendarSlot[];
-};
-
-type CalendarBath = {
-  id: string;
-  title: string;
-  staffId: number;
-  bookingServices: BookingService[];
-  days: CalendarDay[];
-};
+import { buildBookingUrl, type CalendarBath, type CalendarSlot } from '@/lib/bookingUrl';
+import { minutesToTime, timeToMinutes } from '@/lib/freeWindows';
 
 type AvailabilityResponse = {
   ok: boolean;
@@ -118,40 +94,6 @@ const longDate = (date: string) => {
     year: 'numeric',
   }).format(new Date(year, month - 1, day));
   return value.charAt(0).toUpperCase() + value.slice(1);
-};
-
-const timeToMinutes = (time: string) => {
-  const [hours, minutes] = time.split(':').map(Number);
-  return hours * 60 + minutes;
-};
-
-const minutesToTime = (minutes: number) => {
-  const dayMinutes = 24 * 60;
-  const normalizedMinutes = ((minutes % dayMinutes) + dayMinutes) % dayMinutes;
-  const hours = `${Math.floor(normalizedMinutes / 60)}`.padStart(2, '0');
-  const minute = `${normalizedMinutes % 60}`.padStart(2, '0');
-  return `${hours}:${minute}`;
-};
-
-const formatWidgetDateTime = (date: string, time: string) => {
-  const [year, month, day] = date.split('-');
-  const [hours, minutes] = time.split(':');
-  return `${year.slice(2)}${day}${month}${hours}${minutes}`;
-};
-
-const buildBookingUrl = (
-  baseUrl: string,
-  companyId: string,
-  bath: CalendarBath,
-  date: string,
-  time: string,
-  service: BookingService,
-) => {
-  const url = new URL(baseUrl);
-  // Сразу шаг «Детали записи»: баня, услуга и время уже выбраны.
-  url.pathname = `/company/${companyId}/create-record/record`;
-  url.searchParams.set('o', `m${bath.staffId}s${service.serviceId}d${formatWidgetDateTime(date, time)}`);
-  return url.toString();
 };
 
 const loadTone = (occupancy: number) => {

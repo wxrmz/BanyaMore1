@@ -17,5 +17,7 @@ export async function GET() {
     authenticated: true,
     role: session.role,
     access: getAdminAccess(session.role),
+    login: session.login,
+    ...(session.role === 'worker' ? { name: session.name, permissions: session.permissions } : {}),
   });
 }

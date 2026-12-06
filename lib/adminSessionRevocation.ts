@@ -1,12 +1,13 @@
-import { mkdirSync, readFileSync } from 'fs';
-import { writeFile } from 'fs/promises';
+import { readFileSync } from 'fs';
 import path from 'path';
+import { updateJson } from './jsonStore.ts';
 
 /**
  * Sessions closed with "Выйти" are remembered until their natural expiry,
  * so a copied cookie stops working after logout (also across restarts).
  */
-const revokedPath = path.join(process.cwd(), 'data', 'admin-revoked-sessions.json');
+const FILE = 'admin-revoked-sessions.json';
+const revokedPath = path.join(process.cwd(), 'data', FILE);
 const MAX_REVOKED = 5_000;
 
 const globalState = globalThis as typeof globalThis & {
@@ -52,8 +53,10 @@ export async function revokeSession(sid: string, expiresAt: number) {
   revoked.set(sid, expiresAt);
   prune();
   try {
-    mkdirSync(path.dirname(revokedPath), { recursive: true });
-    await writeFile(revokedPath, `${JSON.stringify(Object.fromEntries(revoked))}\n`, 'utf8');
+    await updateJson<Record<string, number>>(FILE, {}, (stored) => {
+      for (const sid of Object.keys(stored)) delete stored[sid];
+      Object.assign(stored, Object.fromEntries(revoked));
+    });
   } catch {
     // Memory still blocks the session in this process.
   }

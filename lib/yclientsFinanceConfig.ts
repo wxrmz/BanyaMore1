@@ -5,6 +5,13 @@
  */
 export const BANYA_MORE_YCLIENTS_COMPANY_ID = '1300176';
 
+/** Чай из меню (категория услуг 28139982): «Кухня» в финотчёте и в заказах на экране повара. */
+export const BANYA_MORE_TEA_SERVICE_IDS = [
+  31129182, 31129200, 31129209, 31129227, 31129254, 31129275, 31129287,
+  31129314, 31129326, 31129338, 31129344, 31129356, 31129365, 31129374,
+  31129383, 31129398, 31129419,
+] as const;
+
 type RevenueRowKey =
   | 'revenue.big_bath'
   | 'revenue.small_bath'
@@ -17,6 +24,7 @@ type RevenueRowKey =
   | 'revenue.beer'
   | 'revenue.snacks'
   | 'revenue.additional_service'
+  | 'revenue.goods'
   | 'revenue.certificates'
   | 'revenue.brooms';
 
@@ -53,11 +61,9 @@ export const BANYA_MORE_FINANCE_SOLD_ITEM_ENTRIES: ReadonlyArray<readonly [strin
     20413602, 20413605, 20413608, 20413932, 20658612, 20658621, 20658627,
     20658633, 20658663,
   ], 'revenue.kitchen'),
-  ...entriesFor('service', [
-    20413611, 20726898, 20726901, 31129182, 31129200, 31129209, 31129227,
-    31129254, 31129275, 31129287, 31129314, 31129326, 31129338, 31129344,
-    31129356, 31129365, 31129374, 31129383, 31129398, 31129419,
-  ], 'revenue.drinks'),
+  ...entriesFor('service', [20413611, 20726898, 20726901], 'revenue.drinks'),
+  // Решение Owner (06.12.2026): чай из меню считается в «Кухне».
+  ...entriesFor('service', BANYA_MORE_TEA_SERVICE_IDS, 'revenue.kitchen'),
   ...entriesFor('service', [20699076], 'revenue.brooms'),
 
   ...entriesFor('good', [
@@ -73,13 +79,16 @@ export const BANYA_MORE_FINANCE_SOLD_ITEM_ENTRIES: ReadonlyArray<readonly [strin
     44251935, 39366603, 52060797, 39190359, 44251917, 52060779, 44251947,
     44252031, 44251968, 44252019,
   ], 'revenue.snacks'),
+  // Решение Owner (06.12.2026): банные товары — отдельная строка «Товары»
+  // (категории «доп пренадл.» и «мыльно-рыльные»: халат, чалма, мыло, скрабы, гели…).
   ...entriesFor('good', [
     46157825, 46157828, 46157824, 46157827, 46157829, 46157826, 46157830,
     53879163, 53879157, 53879136, 53879112, 53878794, 53878872, 53878770,
     53878950, 53878857, 53878914, 53878833, 53878821, 53878932, 53878884,
-    53879082, 53878989, 37717604, 37717607, 50666166, 50666301, 42717693,
-    42717684, 38777241, 37717595,
-  ], 'revenue.additional_service'),
+    53879082, 53878989,
+  ], 'revenue.goods'),
+  // Уголь на продажу, розжиг, одноразовая посуда, доп. простынь и полотенце.
+  ...entriesFor('good', [37717604, 37717607, 50666166, 50666301, 42717693, 42717684, 38777241, 37717595], 'revenue.additional_service'),
   ...entriesFor('good', [37717598], 'revenue.brooms'),
   ...entriesFor('good', [43877763, 43877757, 39332076, 39332814], 'revenue.certificates'),
   ...entriesFor('good', [38777217], 'revenue.extra_place'),

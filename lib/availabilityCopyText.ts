@@ -1,3 +1,5 @@
+import { minutesToTime, timeToMinutes } from './freeWindows.ts';
+
 export type AvailabilitySlot = {
   time: string;
   available?: boolean;
@@ -8,16 +10,6 @@ export type AvailabilitySlot = {
 export type AvailabilityBath = {
   title: string;
   days?: Array<{ date: string; slots?: AvailabilitySlot[]; carryoverEndMinutes?: number | null }>;
-};
-
-const timeToMinutes = (time: string) => {
-  const [hours, minutes] = time.split(':').map(Number);
-  return hours * 60 + minutes;
-};
-
-const minutesToTime = (minutes: number) => {
-  const normalized = ((minutes % 1440) + 1440) % 1440;
-  return `${Math.floor(normalized / 60)}`.padStart(2, '0') + ':' + `${normalized % 60}`.padStart(2, '0');
 };
 
 export function buildFreeWindowsFromAvailability(baths: AvailabilityBath[], date: string) {

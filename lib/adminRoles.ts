@@ -1,4 +1,7 @@
-export type AdminRole = 'admin' | 'owner' | 'director' | 'copy';
+export type AdminRole = 'admin' | 'owner' | 'director' | 'copy' | 'worker';
+
+/** Что работнику (роль worker) показывают на /worker. */
+export type WorkerPermissions = { cleaning: boolean; kitchen: boolean };
 
 export type AdminAccess = {
   fullReports: boolean;
@@ -28,6 +31,11 @@ const ACCESS_BY_ROLE: Record<AdminRole, AdminAccess> = {
     periodReports: false,
     copyTextsOnly: true,
   },
+  worker: {
+    fullReports: false,
+    periodReports: false,
+    copyTextsOnly: false,
+  },
 };
 
 export const getAdminAccess = (role: AdminRole): AdminAccess => ACCESS_BY_ROLE[role];
@@ -37,4 +45,5 @@ export const getAdminRoleLabel = (role: AdminRole) => ({
   owner: 'Владелец',
   director: 'Директор',
   copy: 'Тексты занятости',
+  worker: 'Работник',
 })[role];

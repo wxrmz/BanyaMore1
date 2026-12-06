@@ -1,5 +1,4 @@
-import { mkdir, readFile, writeFile } from 'fs/promises';
-import path from 'path';
+import { readJson, updateJson } from './jsonStore.ts';
 
 export const CALENDAR_NOTE_MAX_LENGTH = 180;
 
@@ -8,7 +7,7 @@ export type CalendarNote = {
   updatedAt: string | null;
 };
 
-const calendarNotePath = path.join(process.cwd(), 'data', 'calendar-note.json');
+const FILE = 'calendar-note.json';
 
 const emptyCalendarNote: CalendarNote = {
   text: '',
@@ -18,17 +17,12 @@ const emptyCalendarNote: CalendarNote = {
 export const normalizeCalendarNoteText = (value: string) => value.replace(/\s+/g, ' ').trim();
 
 export async function readCalendarNote(): Promise<CalendarNote> {
-  try {
-    const raw = await readFile(calendarNotePath, 'utf8');
-    const data = JSON.parse(raw) as Partial<CalendarNote>;
+  const data = await readJson<Partial<CalendarNote> | null>(FILE, emptyCalendarNote);
 
-    return {
-      text: typeof data.text === 'string' ? normalizeCalendarNoteText(data.text) : '',
-      updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
-    };
-  } catch {
-    return emptyCalendarNote;
-  }
+  return {
+    text: typeof data?.text === 'string' ? normalizeCalendarNoteText(data.text) : '',
+    updatedAt: typeof data?.updatedAt === 'string' ? data.updatedAt : null,
+  };
 }
 
 export async function writeCalendarNote(text: string): Promise<CalendarNote> {
@@ -43,8 +37,9 @@ export async function writeCalendarNote(text: string): Promise<CalendarNote> {
     updatedAt: new Date().toISOString(),
   };
 
-  await mkdir(path.dirname(calendarNotePath), { recursive: true });
-  await writeFile(calendarNotePath, `${JSON.stringify(note, null, 2)}\n`, 'utf8');
+  await updateJson<CalendarNote>(FILE, emptyCalendarNote, (current) => {
+    Object.assign(current, note);
+  });
 
   return note;
 }

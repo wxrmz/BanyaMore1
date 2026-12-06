@@ -5,6 +5,7 @@ import AdminAvailabilityCalendar from '@/components/AdminAvailabilityCalendar';
 import AdminCalendarNoteEditor from '@/components/AdminCalendarNoteEditor';
 import AdminOperationsPanel, { AdminCopyTextsPanel, type AdminCopyData } from '@/components/AdminOperationsPanel';
 import AdminCopyTextsOnlyPanel from '@/components/AdminCopyTextsOnlyPanel';
+import AdminNav from '@/components/AdminNav';
 import {
   type AdminAccess,
   type AdminRole,
@@ -48,6 +49,10 @@ export default function AdminReportsPage() {
         const response = await fetch('/api/admin/session', { cache: 'no-store' });
         const payload = (await response.json()) as SessionResponse;
         if (ignore) return;
+        if (payload.role === 'worker') {
+          window.location.assign('/worker');
+          return;
+        }
         if (response.ok && payload.authenticated && payload.role && payload.access) {
           setIsAuthenticated(true);
           setIdentity({ role: payload.role, access: payload.access });
@@ -78,9 +83,14 @@ export default function AdminReportsPage() {
         role?: AdminRole;
         access?: AdminAccess;
         message?: string;
+        redirect?: string;
       };
       if (!response.ok || !payload.ok || !payload.role || !payload.access) {
         throw new Error(payload.message || 'Неверный логин или пароль.');
+      }
+      if (payload.role === 'worker') {
+        window.location.assign('/worker');
+        return;
       }
       setIsAuthenticated(true);
       setIdentity({ role: payload.role, access: payload.access });
@@ -137,6 +147,7 @@ export default function AdminReportsPage() {
         </div>
       ) : (
         <div className="mx-auto w-full max-w-[1500px]">
+          <AdminNav />
           <div className="mx-auto mb-6 grid w-full max-w-[390px] grid-cols-2 gap-3 sm:mx-0 sm:ml-auto sm:gap-5">
             <div className="flex min-w-0 flex-col items-center gap-3">
               <div aria-live="polite" className="flex min-h-[40px] w-full items-center justify-center text-center text-base font-extrabold leading-tight text-[#b9aea0] sm:text-lg">

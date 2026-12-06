@@ -5,7 +5,8 @@ output/
 tmp/
 .tmp*/
 
-data/admin-revoked-sessions.json
+data/*
+!data/calendar-note.json
 
 .env*
 !.env.example

@@ -58,8 +58,6 @@ export function getAdminReportDeadlineDelays(
   };
 }
 
-export const dateInVladivostok = (now = new Date()) => vladivostokDate(now);
-
 export function shiftIsoDate(value: string, days: number) {
   if (!isValidIsoDate(value)) return '';
   const date = new Date(`${value}T00:00:00Z`);
@@ -79,7 +77,7 @@ export function getAdminDailyReportAccess(
   requestedDate: string,
   now = new Date(),
 ): AdminDailyReportAccess {
-  const today = dateInVladivostok(now);
+  const today = vladivostokDate(now);
   const yesterday = shiftIsoDate(today, -1);
 
   if (requestedDate === today) {

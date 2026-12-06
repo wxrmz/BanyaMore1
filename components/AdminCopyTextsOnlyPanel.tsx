@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminCopyTextsPanel, type AdminCopyData } from './AdminOperationsPanel';
 import { shiftIsoDate } from '@/lib/adminDateRange';
+import { vladivostokDate } from '@/lib/vladivostokTime';
 
 type CopyTextsResponse = {
   ok: boolean;
@@ -11,10 +12,6 @@ type CopyTextsResponse = {
   generatedAt?: string;
   message?: string;
 };
-
-const localDate = () => new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Vladivostok', year: 'numeric', month: '2-digit', day: '2-digit',
-}).format(new Date());
 
 const buttonClass = 'inline-flex h-12 items-center justify-center rounded-lg border border-[#d6a15f]/50 px-4 text-sm font-extrabold uppercase tracking-[0.08em] text-[#f4eee4] transition hover:-translate-y-0.5 hover:border-[#d6a15f] hover:bg-[#d6a15f]/10 disabled:pointer-events-none disabled:opacity-55';
 
@@ -28,7 +25,7 @@ export default function AdminCopyTextsOnlyPanel({
   onLoadingChange?: (value: boolean) => void;
   onUpdatedAt?: (value: string) => void;
 }) {
-  const [today, setToday] = useState(localDate);
+  const [today, setToday] = useState(vladivostokDate);
   const [selectedDate, setSelectedDate] = useState(today);
   const [data, setData] = useState<AdminCopyData | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -37,7 +34,7 @@ export default function AdminCopyTextsOnlyPanel({
   const notifyLoading = useCallback((value: boolean) => onLoadingChange?.(value), [onLoadingChange]);
 
   useEffect(() => {
-    const timer = setInterval(() => setToday(localDate()), 60_000);
+    const timer = setInterval(() => setToday(vladivostokDate()), 60_000);
     return () => clearInterval(timer);
   }, []);
 
