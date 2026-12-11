@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { NetIncomeTable } from './FinanceDetailTables';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import FinancePrintSheet from '@/components/finance/FinancePrintSheet';
 import FinanceOperationsDrawer, { type DrawerTarget } from '@/components/finance/FinanceOperationsDrawer';
 import { buttonClass, FinancePeriodPicker, formatMoney, primaryButtonClass, useFinancePeriod } from '@/components/finance/FinanceShell';
 import type { Amounts, FinanceReport as Report, FinanceReportBlock } from '@/lib/finance/engine';
 
-type Summary = Pick<Report, 'from' | 'to' | 'blocks' | 'unmapped' | 'totals' | 'excluded' | 'possibleDuplicates'>;
+type Summary = Pick<Report, 'from' | 'to' | 'blocks' | 'unmapped' | 'totals' | 'excluded' | 'possibleDuplicates' | 'warnings'>;
 type Payload = { ok: boolean; message?: string; report?: Summary; previous?: Summary | null; fetchedAt?: string; lastSuccessAt?: string | null };
 
 const AUTO_REFRESH_MS = 5 * 60_000;
@@ -101,11 +102,12 @@ export default function FinanceReport() {
     const delta = value.total - before;
     // Рост расходов — плохо, рост выручки — хорошо.
     const good = expense ? delta < 0 : delta > 0;
+    const displayedDelta = expense ? -delta : delta;
     return (
       <>
-        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-[#b9aea0]">{formatMoney(before)}</td>
+        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-[#b9aea0]">{formatMoney(expense ? -before : before)}</td>
         <td className={`whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums ${Math.abs(delta) < 0.005 ? 'text-[#81776d]' : good ? 'text-[#9fd49a]' : 'text-[#f0a07a]'}`}>
-          {delta > 0 ? '+' : ''}{formatMoney(delta)}
+          {displayedDelta > 0 ? '+' : ''}{formatMoney(displayedDelta)}
         </td>
       </>
     );
@@ -116,9 +118,9 @@ export default function FinanceReport() {
         {title}
         {options.count !== undefined && options.count > 0 && <span className="ml-2 text-xs font-semibold text-[#81776d]">{options.count}</span>}
       </th>
-      {amountCell(value.cash, cellKey, 'cash', title, options.bold)}
-      {amountCell(value.cashless, cellKey, 'cashless', title, options.bold)}
-      {amountCell(value.total, cellKey, 'all', title, true)}
+      {amountCell(options.expense ? -value.cash : value.cash, cellKey, 'cash', title, options.bold)}
+      {amountCell(options.expense ? -value.cashless : value.cashless, cellKey, 'cashless', title, options.bold)}
+      {amountCell(options.expense ? -value.total : value.total, cellKey, 'all', title, true)}
       {deltaCells(cellKey, value, options.expense ?? false)}
     </tr>
   );
@@ -144,6 +146,7 @@ export default function FinanceReport() {
     <section>
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <FinancePeriodPicker period={period} onChange={setPeriod} />
+        <Link href={`/admin/finance/expenses?${new URLSearchParams(period)}`} className={buttonClass}>Переменные расходы</Link>
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-[#d6a15f]/25 px-3 text-sm font-bold text-[#b9aea0]">
             <input type="checkbox" checked={compare} onChange={(event) => setCompare(event.target.checked)} className="h-5 w-5 accent-[#d6a15f]" />
@@ -160,6 +163,7 @@ export default function FinanceReport() {
         Период {period.from} — {period.to} (Владивосток) · данные YCLIENTS от {dateTime(data?.fetchedAt)} · последняя успешная синхронизация {dateTime(data?.lastSuccessAt)} · автообновление каждые 5 минут
         {previous && ` · сравнение с ${previous.from} — ${previous.to}`}
       </p>
+      {report?.warnings.map((warning) => <p role="status" className="mb-3 text-[#f0b45e]" key={warning}>{warning}</p>)}
       {error && <p className="mb-4 rounded-lg border border-[#f0b45e]/40 bg-[#2a1d0d] px-4 py-3 text-base font-semibold text-[#f0b45e]">{error}</p>}
       {!report && !error && <p className="text-lg font-semibold text-[#81776d]">Загрузка отчёта…</p>}
       {report && (
@@ -193,7 +197,7 @@ export default function FinanceReport() {
             </table>
           </div>
           <p className="mt-3 text-sm font-semibold leading-6 text-[#81776d]">
-            Здесь расходы в своих блоках положительные; в Excel и при печати они со знаком минус, как в эталонной таблице. Общие расходы = постоянные + переменные + кредиты; результат до кредитных платежей = выручка − постоянные − переменные; остаток = выручка − общие расходы{report.unmapped.rows.length > 0 ? ' + сальдо нераспределённых' : ''}.
+            Общие расходы включают постоянные, переменные и кредитные платежи. Остаток = выручка + общие расходы{report.unmapped.rows.length > 0 ? ' + сальдо нераспределённых' : ''}.
             Нажмите на сумму, чтобы увидеть операции. Исключено: внутренние переводы — {report.excluded.transfers}, дубли — {report.excluded.duplicates}, вне периода — {report.excluded.outOfPeriod}.
           </p>
           {report.possibleDuplicates?.length > 0 && (
@@ -220,7 +224,21 @@ export default function FinanceReport() {
           )}
         </>
       )}
-      {report && <FinancePrintSheet report={report} previous={previous} />}
+      {report && <>
+        <section className="mt-6">
+          <div className="mb-3 flex flex-wrap gap-2">
+            <button type="button" className={buttonClass} onClick={() => {
+              document.body.dataset.financePrint = 'income';
+              window.addEventListener('afterprint', () => { delete document.body.dataset.financePrint; }, { once: true });
+              window.print();
+            }}>Печать чистого дохода</button>
+            <a className={buttonClass} href={`/api/admin/finance/export?${new URLSearchParams({ ...period, view: 'income' })}`}>Выгрузить чистый доход в Excel</a>
+          </div>
+          <div className="overflow-x-auto"><NetIncomeTable report={report} /></div>
+        </section>
+        <div className="finance-print finance-print-detail finance-print-income"><NetIncomeTable report={report} />{report.warnings.map((warning) => <p key={warning}>{warning}</p>)}</div>
+        <FinancePrintSheet report={report} previous={previous} />
+      </>}
       {drawer && <FinanceOperationsDrawer period={period} target={drawer} onClose={closeDrawer} />}
     </section>
   );

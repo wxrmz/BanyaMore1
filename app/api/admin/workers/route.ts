@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const guard = await requireSession(request, { roles: ['owner'] });
+  const guard = await requireSession(request, { roles: ['owner', 'admin'] });
   if (guard.response) return guard.response;
 
   return NextResponse.json({ ok: true, workers: await listWorkers() });
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       login: login as string,
       name: name as string,
       password: password as string,
-      permissions: permissions as { cleaning: boolean; kitchen: boolean },
+      permissions: permissions as { cleaning: boolean; kitchen: boolean; schedule?: boolean },
     });
     return NextResponse.json({ ok: true, worker }, { status: 201 });
   } catch (error) {

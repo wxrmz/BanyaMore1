@@ -6,6 +6,8 @@ import {
   updateCleaningStore,
   type WorkerNotice,
 } from '../cleaning.ts';
+import { currentKitchenServiceIds } from '../yclientsReports.ts';
+import { readKitchenComments } from '../kitchenComments.ts';
 import { kitchenNotice, syncKitchen } from '../kitchen.ts';
 import { registerJob } from '../scheduler.ts';
 import { notifyWorkers } from '../workerPush.ts';
@@ -21,7 +23,9 @@ globalState.__banyaMoreWorkerPoll = state;
 
 async function send(permission: 'cleaning' | 'kitchen', notice: WorkerNotice, ttlSeconds: number) {
   try {
-    await notifyWorkers(permission, { title: notice.title, body: notice.body, url: '/worker', tag: notice.tag }, notice.dedupeKey, {
+    const id = notice.tag.slice(permission.length + 1);
+    const url = `/worker?tab=${permission}&task=${encodeURIComponent(id)}`;
+    await notifyWorkers(permission, { title: notice.title, body: notice.body, url, tag: notice.tag }, notice.dedupeKey, {
       urgency: notice.urgency,
       ttlSeconds,
       source: 'auto',
@@ -47,13 +51,37 @@ async function pollOnce(now = Date.now()) {
   const settings = await getCleaningSettings();
   const tasks = computeCleaningTasks(records, settings, window);
   const cleaningDue = await updateCleaningStore((store) => {
+    const before = new Map(Object.entries(store.tasks).filter(([, entry]) => entry.bookingEnd >= window.from && entry.bookingEnd < window.to));
     const changed = new Set(reconcileCleaning(store, tasks, window, now));
+    const updates: WorkerNotice[] = [];
+    for (const [id, entry] of before) {
+      if (store.tasks[id] || entry.status === 'done' || entry.bookingEnd <= now) continue;
+      store.history ??= {};
+      store.history[id] = {
+        id, bathId: entry.bathId, bathTitle: entry.bathTitle, bookingEnd: entry.bookingEnd, status: 'cancelled',
+        events: store.history[id]?.events ?? [], cancelledAt: new Date(now).toISOString(),
+      };
+      if (state.firstRunDone) updates.push({ dedupeKey: `cleaning:cancelled:${id}:${entry.bookingEnd}`,
+        tag: `cleaning-${id}`, title: `Уборка отменена · ${entry.bathTitle}`, body: 'Запись удалена или перенесена в YCLIENTS.', urgency: 'normal' });
+    }
+    if (state.firstRunDone) {
+      for (const [id, entry] of Object.entries(store.tasks)) {
+        if (!before.has(id) && entry.bookingEnd >= window.from && entry.bookingEnd < window.to && entry.bookingEnd > now) {
+          updates.push({ dedupeKey: `cleaning:new:${id}:${entry.bookingEnd}`, tag: `cleaning-${id}`, title: `Новая уборка · ${entry.bathTitle}`,
+            body: 'В журнал добавлена задача по уборке.', urgency: 'normal' });
+        }
+      }
+    }
     const current = Object.entries(store.tasks).filter(([, entry]) => entry.bookingEnd >= window.from && entry.bookingEnd < window.to);
-    return cleaningNotifications(current, changed, settings, now);
+    return [...updates, ...cleaningNotifications(current, changed, settings, now)];
   });
 
   const firstRun = !state.firstRunDone;
-  const kitchenEvents = await syncKitchen(records, window, now, firstRun);
+  const [comments, kitchenIds] = await Promise.all([readKitchenComments(), currentKitchenServiceIds().catch(() => new Set<number>())]);
+  const kitchenEvents = await syncKitchen(records.map((record) => ({
+    ...record, kitchen_comment: comments[String(record.id)],
+    services: record.services?.map((service) => ({ ...service, is_kitchen: kitchenIds.has(Number(service.id)) })),
+  })), window, now, firstRun);
   state.firstRunDone = true;
   state.lastOk = now;
   state.lastError = undefined;

@@ -59,6 +59,7 @@ export const DEFAULT_ARTICLE_RULES: Readonly<Record<string, ArticleRule>> = {
   '337230': auto('fixed.accountant_salary', 'Название «Зп бухгалтер» — объединяется со статьёй 276906'),
   '251646': auto('fixed.linen', 'Название «Белье»'),
   '251670': auto('fixed.pumping', 'Название «Откачка»'),
+  '364570': auto('fixed.vladimir_salary', 'Статья «Зп Владимир Николаевич»'),
   '267522': auto('fixed.gasoline', 'Название «БЕНЗИН»'),
 
   '276738': auto('variable.statement', 'Название «По выписки операций по лицевому счету»'),

@@ -60,6 +60,7 @@ export const DEFAULT_FINANCE_ROWS: ReadonlyArray<FinanceRowDef> = [
     ['kpp_checks', 'Чеки за КПП'],
     ['advertising', 'Реклама'],
     ['gasoline', 'Бензин'],
+    ['vladimir_salary', 'Зп Владимир Николаевич'],
   ]),
   ...rows('variable', [
     ['statement', 'По выписке из лицевого счёта пер.'],

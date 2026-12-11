@@ -4,114 +4,51 @@ import { useCallback, useEffect, useState } from 'react';
 import CleaningBoard from '@/components/admin/CleaningBoard';
 import type { AdminRole, WorkerPermissions } from '@/lib/adminRoles';
 import type { KitchenEventDto } from '@/lib/kitchen';
-import { getExistingSubscription, isIosNeedsInstall, isPushSupported, subscribePush } from '@/lib/pushClient';
+import WorkerHistory, { WorkEventList } from '@/components/admin/WorkerHistory';
+import WorkerReminder from '@/components/admin/WorkerReminder';
+import { vladDateTime } from '@/components/admin/yclients/shared';
+import StaffPushSettings from '@/components/admin/StaffPushSettings';
 
 type Session = { authenticated?: boolean; role?: AdminRole; name?: string; login?: string; permissions?: WorkerPermissions };
-type Tab = 'cleaning' | 'kitchen';
+type Tab = 'cleaning' | 'kitchen' | 'schedule';
 
 const REFRESH_MS = 20_000;
-const cardClass = 'rounded-lg border border-[#d6a15f]/35 bg-[#15110d] p-5';
 const pillButton = (active: boolean) =>
   `inline-flex min-h-[52px] flex-1 items-center justify-center rounded-lg border px-4 text-base font-extrabold uppercase tracking-[0.08em] transition ${
     active ? 'border-[#d6a15f] bg-[#d6a15f] text-[#15110d]' : 'border-[#d6a15f]/40 bg-[#15110d] text-[#f4eee4]'
   }`;
 
-async function sendSubscription(subscription: unknown) {
-  const response = await fetch('/api/worker/push', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription }),
-  });
-  if (!response.ok) throw new Error('Не удалось сохранить подписку.');
-}
-
-type PushState = 'checking' | 'unsupported' | 'ios-install' | 'denied' | 'enabled' | 'off';
-
-function PushBlock() {
-  const [state, setState] = useState<PushState>('checking');
+function KitchenOrder({ order, latest, reload, canRemind }: {
+  order: KitchenEventDto; latest: boolean; reload: () => void; canRemind: boolean;
+}) {
+  const [problem, setProblem] = useState(false);
+  const [text, setText] = useState('');
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let ignore = false;
-    (async () => {
-      if (isIosNeedsInstall()) return 'ios-install' as const;
-      if (!isPushSupported()) return 'unsupported' as const;
-      if (Notification.permission === 'denied') return 'denied' as const;
-      const existing = Notification.permission === 'granted' ? await getExistingSubscription() : null;
-      // Re-send on every open: the browser may have rotated the subscription.
-      if (existing) await sendSubscription(existing).catch(() => undefined);
-      return existing ? 'enabled' as const : 'off' as const;
-    })()
-      .then((next) => { if (!ignore) setState(next); })
-      .catch(() => { if (!ignore) setState('off'); });
-    return () => { ignore = true; };
-  }, []);
-
-  async function enable() {
-    setBusy(true);
+  const [pending, setPending] = useState(false);
+  const action = async (action: 'start' | 'done' | 'problem') => {
+    if (pending) return;
+    setPending(true);
     setMessage('');
     try {
-      const response = await fetch('/api/worker/push', { cache: 'no-store' });
-      const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; publicKey?: string; message?: string };
-      if (!response.ok || !payload.publicKey) throw new Error(payload.message || 'Уведомления временно недоступны.');
-      await sendSubscription(await subscribePush(payload.publicKey));
-      setState('enabled');
-      setMessage('Уведомления включены.');
-    } catch (error) {
-      if (typeof Notification !== 'undefined' && Notification.permission === 'denied') setState('denied');
-      setMessage(error instanceof Error ? error.message : 'Не удалось включить уведомления.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (state === 'checking') return null;
-  return (
-    <section className={`${cardClass} ${state === 'enabled' ? '' : 'border-[#d6a15f]'}`}>
-      <p className="text-[13px] font-extrabold uppercase tracking-[0.18em] text-[#d6a15f]">Уведомления</p>
-      {state === 'enabled' ? (
-        <p className="mt-2 text-lg font-bold text-[#a6dca6]">Включены на этом устройстве.</p>
-      ) : state === 'ios-install' ? (
-        <div className="mt-2 grid gap-2 text-base text-[#f4eee4]">
-          <p className="text-lg font-bold">На iPhone уведомления работают только с экрана «Домой».</p>
-          <ol className="list-decimal pl-5 text-[#b9aea0]">
-            <li>Откройте эту страницу в Safari.</li>
-            <li>Нажмите «Поделиться» → «На экран „Домой“».</li>
-            <li>Откройте приложение с иконки и нажмите «Включить уведомления».</li>
-          </ol>
-        </div>
-      ) : state === 'unsupported' ? (
-        <p className="mt-2 text-base text-[#b9aea0]">Этот браузер не поддерживает уведомления. Откройте страницу в Chrome или Safari.</p>
-      ) : state === 'denied' ? (
-        <p className="mt-2 text-base text-[#f0a08a]">Уведомления запрещены. Разрешите их в настройках браузера для этого сайта и обновите страницу.</p>
-      ) : (
-        <>
-          <p className="mt-2 text-base text-[#b9aea0]">Чтобы узнавать о задачах сразу, даже при закрытой странице.</p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={enable}
-            className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center rounded-lg border border-[#d6a15f] bg-[#d6a15f] px-5 text-base font-extrabold uppercase tracking-[0.08em] text-[#15110d] disabled:opacity-55"
-          >
-            {busy ? 'Подключение…' : 'Включить уведомления'}
-          </button>
-        </>
-      )}
-      <p aria-live="polite" className="mt-2 min-h-[20px] text-sm font-semibold text-[#f0b45e]">{message}</p>
-    </section>
-  );
-}
-
-function KitchenOrder({ order }: { order: KitchenEventDto }) {
+      const response = await fetch('/api/worker/kitchen', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: order.id, action, text }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || 'Не удалось обновить заказ.');
+      setProblem(false);
+      setText('');
+      reload();
+    } catch (cause) { setMessage(cause instanceof Error ? cause.message : 'Не удалось обновить заказ.'); }
+    finally { setPending(false); }
+  };
   const gone = order.kind === 'cancelled' || order.kind === 'moved';
   const tone = gone ? 'border-[#e07a5f]/70' : order.kind === 'new' ? 'border-[#d6a15f]' : 'border-[#7fb3d5]/60';
   return (
-    <li className={`app-rise rounded-lg border bg-[#15110d] p-5 transition-colors duration-500 ${tone}`}>
+    <li id={`task-${order.id}`} className={`app-rise rounded-lg border bg-[#15110d] p-5 transition-colors duration-500 ${tone}`}>
       <h3 className={`break-words text-xl font-extrabold uppercase ${gone ? 'text-[#f0a08a]' : ''}`}>
         {order.title} — {order.bathTitle}
       </h3>
       <p className="mt-1 text-lg text-[#b9aea0]">Время заказа: <b className="text-[#f4eee4]">{order.time}</b></p>
+      {order.readyAt && <p className="text-base text-[#b9aea0]">Готовность · {vladDateTime(order.readyAt)}</p>}
       {order.movedFrom ? <p className="text-base text-[#b9aea0]">Перенесён из: {order.movedFrom}</p> : null}
       {order.movedTo ? <p className="text-lg font-bold text-[#f0a08a]">Перенесён на: {order.movedTo}</p> : null}
       {order.changes.length ? (
@@ -132,12 +69,25 @@ function KitchenOrder({ order }: { order: KitchenEventDto }) {
         ))}
       </ul>
       {order.comment && !gone ? <p className="mt-3 break-words text-lg">Комментарий: {order.comment}</p> : null}
+      <WorkEventList events={order.workflow} />
+      {latest && !gone && <div className="mt-3 flex flex-wrap gap-2">
+        {!order.workflow?.some((item) => item.action === 'start' || item.action === 'done') && <button type="button" disabled={pending} className={pillButton(false)} onClick={() => void action('start')}><span aria-hidden="true">▶</span> Начать</button>}
+        {!order.workflow?.some((item) => item.action === 'done') && <button type="button" disabled={pending} className={pillButton(false)} onClick={() => void action('done')}><span aria-hidden="true">✓</span> Завершить</button>}
+        <button type="button" disabled={pending} className={pillButton(false)} onClick={() => setProblem((value) => !value)}>Сообщить о проблеме</button>
+      </div>}
+      {problem && <form className="mt-3 grid gap-2" onSubmit={(e) => { e.preventDefault(); void action('problem'); }}>
+        <label className="grid gap-1">Описание<textarea className="rounded bg-[#0f0c09] p-2 text-base" value={text} onChange={(e) => setText(e.target.value)} maxLength={300} required /></label>
+        <button disabled={pending || !text.trim()} className={pillButton(true)}>Отправить</button>
+      </form>}
+      {canRemind && latest && !gone && <WorkerReminder kind="kitchen" task={order.id} initial={`Заказ кухни · ${order.bathTitle}`} />}
+      {message && <p role="alert" className="mt-2 text-[#f0b45e]">{message}</p>}
     </li>
   );
 }
 
-function KitchenFeed() {
+function KitchenFeed({ focusId, canRemind }: { focusId?: string; canRemind: boolean }) {
   const [day, setDay] = useState<'today' | 'yesterday'>('today');
+  const [version, setVersion] = useState(0);
   const [orders, setOrders] = useState<KitchenEventDto[] | null>(null);
   const [error, setError] = useState('');
   const [failing, setFailing] = useState(false);
@@ -162,6 +112,14 @@ function KitchenFeed() {
     return () => clearInterval(timer);
   }, [load]);
 
+  useEffect(() => { if (focusId) document.getElementById(`task-${focusId}`)?.scrollIntoView({ block: 'center' }); }, [focusId, orders]);
+  const latest = new Set<string>();
+  const current = (orders ?? []).filter((order) => {
+    const key = order.id.split('-v')[0];
+    if (latest.has(key)) return order.id === focusId;
+    latest.add(key);
+    return true;
+  });
   return (
     <div className="grid gap-4">
       <div className="flex gap-2">
@@ -172,14 +130,44 @@ function KitchenFeed() {
       {failing ? <p className="text-base font-semibold text-[#f0b45e]">Нет связи с YCLIENTS — новые заказы могут прийти с задержкой.</p> : null}
       {orders === null && !error ? <p className="text-lg font-bold text-[#b9aea0]">Загрузка…</p> : null}
       {orders?.length === 0 ? <p className="text-lg font-bold text-[#b9aea0]">Заказов нет.</p> : null}
-      {orders?.length ? <ul className="grid gap-4">{orders.map((order) => <KitchenOrder key={order.id} order={order} />)}</ul> : null}
+      {current.length ? <ul className="grid gap-4">{current.map((order) => <KitchenOrder key={order.id} order={order} canRemind={canRemind}
+        latest={(orders ?? []).find((candidate) => candidate.id.split('-v')[0] === order.id.split('-v')[0])?.id === order.id}
+        reload={() => { setVersion((value) => value + 1); void load(); }} />)}</ul> : null}
+      <WorkerHistory kind="kitchen" update={version} focusId={focusId && !orders?.some((order) => order.id === focusId) ? focusId : undefined} />
     </div>
   );
+}
+
+function WorkerSchedule() {
+  const [schedule, setSchedule] = useState<{ date: string; free: string; busy: string } | null>(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/worker/schedule', { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Расписание недоступно.');
+        if (!controller.signal.aborted) { setSchedule(data); setError(''); }
+      }).catch((cause: Error) => { if (!controller.signal.aborted) { setSchedule(null); setError(cause.message); } });
+    return () => controller.abort();
+  }, [revision]);
+  return <section className="grid gap-3">
+    <button className={pillButton(false)} onClick={() => setRevision((value) => value + 1)}>Обновить расписание</button>
+    {error && <p role="alert">{error}</p>}
+    {!schedule && !error && <p role="status">Загрузка расписания…</p>}
+    {schedule && <><h2 className="font-bold">{schedule.date} · Владивосток</h2>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <section><h3 className="font-bold">Свободно</h3><p className="whitespace-pre-line">{schedule.free}</p></section>
+        <section><h3 className="font-bold">Занято</h3><p className="whitespace-pre-line">{schedule.busy}</p></section>
+      </div></>}
+  </section>;
 }
 
 export default function WorkerPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [tab, setTab] = useState<Tab>('cleaning');
+  const [focusId, setFocusId] = useState<string>();
 
   useEffect(() => {
     let ignore = false;
@@ -193,7 +181,10 @@ export default function WorkerPage() {
           return;
         }
         setSession(payload);
-        if (payload.role === 'worker' && !payload.permissions?.cleaning) setTab('kitchen');
+        const query = new URLSearchParams(window.location.search);
+        const selected = query.get('tab');
+        if (selected === 'cleaning' || selected === 'kitchen' || selected === 'schedule') setTab(selected);
+        setFocusId(query.get('task') ?? undefined);
       })
       .catch(() => { if (!ignore) window.location.replace('/admin/calendar-note'); });
     return () => { ignore = true; };
@@ -211,8 +202,8 @@ export default function WorkerPage() {
   const isWorker = session.role === 'worker';
   const tabs: Array<[Tab, string]> = [];
   if (!isWorker || session.permissions?.cleaning) tabs.push(['cleaning', 'Уборка']);
-  // Kitchen API admits kitchen workers and owners, not admins.
-  if (isWorker ? session.permissions?.kitchen : session.role !== 'admin') tabs.push(['kitchen', 'Кухня']);
+  if (!isWorker || session.permissions?.kitchen) tabs.push(['kitchen', 'Кухня']);
+  if (isWorker && session.permissions?.schedule) tabs.push(['schedule', 'Бани на день']);
   const active = tabs.some(([key]) => key === tab) ? tab : tabs[0]?.[0];
 
   return (
@@ -232,12 +223,12 @@ export default function WorkerPage() {
           </button>
         </header>
 
-        {isWorker ? <PushBlock /> : null}
+        <StaffPushSettings />
 
         {tabs.length > 1 ? (
-          <div className="flex gap-2" role="tablist">
+          <div className="flex flex-wrap gap-2" role="tablist">
             {tabs.map(([key, label]) => (
-              <button key={key} type="button" role="tab" aria-selected={active === key} className={pillButton(active === key)} onClick={() => setTab(key)}>
+              <button key={key} type="button" role="tab" aria-selected={active === key} className={pillButton(active === key)} onClick={() => { setTab(key); setFocusId(undefined); }}>
                 {label}
               </button>
             ))}
@@ -246,8 +237,9 @@ export default function WorkerPage() {
 
         <div key={active ?? 'none'} className="app-rise">
           {!active ? <p className="text-lg font-bold text-[#b9aea0]">Вам пока не назначены задачи. Обратитесь к владельцу.</p> : null}
-          {active === 'cleaning' ? <CleaningBoard /> : null}
-          {active === 'kitchen' ? <KitchenFeed /> : null}
+          {active === 'cleaning' ? <CleaningBoard focusId={focusId} canRemind={!isWorker} /> : null}
+          {active === 'kitchen' ? <KitchenFeed focusId={focusId} canRemind={!isWorker} /> : null}
+          {active === 'schedule' ? <WorkerSchedule /> : null}
         </div>
       </div>
     </main>

@@ -121,7 +121,7 @@ const makeBookingServices = (serviceIds: number[]) =>
     ...duration,
     serviceId: serviceIds[index],
   })).filter((service) => Number.isFinite(service.serviceId));
-const DEFAULT_BATHS: BathConfig[] = [
+export const DEFAULT_BATHS: BathConfig[] = [
   {
     id: 'small',
     title: 'Малая баня',

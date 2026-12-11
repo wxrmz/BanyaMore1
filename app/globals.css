@@ -5869,3 +5869,41 @@ html:not([data-app-hydrated='true']) .app-enter {
     transform: none;
   }
 }
+
+.finance-detail {
+  width: 100%;
+  border-collapse: collapse;
+  color: #15110d;
+  font: 600 14px Calibri, Carlito, Arial, sans-serif;
+}
+.finance-detail caption {
+  padding: 8px;
+  background: #e2efda;
+  font-weight: 700;
+  text-align: left;
+}
+.finance-detail th, .finance-detail td {
+  padding: 5px 8px;
+  border: 1px solid #534f45;
+  text-align: left;
+}
+.finance-detail thead { background: #d9e6f2; }
+.finance-detail tfoot { background: #c6e0b4; }
+.finance-detail .sheet-num { text-align: right; white-space: nowrap; }
+
+@page finance-landscape { size: A4 landscape; margin: 8mm; }
+
+@media print {
+  .finance-print-detail { page: finance-landscape; }
+  .finance-print-detail table { min-width: 0; table-layout: auto; }
+  .finance-print-detail thead { display: table-header-group; }
+  .finance-print-detail .finance-detail td, .finance-print-detail .finance-detail th {
+    overflow-wrap: anywhere;
+    font-size: 8pt;
+  }
+}
+
+@media print {
+  body:not([data-finance-print='income']) .finance-print-income,
+  body[data-finance-print='income'] .finance-print:not(.finance-print-income) { display: none; }
+}

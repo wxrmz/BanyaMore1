@@ -1,10 +1,10 @@
 import { shiftIsoDate } from '../adminDateRange.ts';
 import { vladivostokDate } from '../vladivostokTime.ts';
-import { fetchPages, yclientsRequest, YCLIENTS_COMPANY_ID } from '../yclientsReports.ts';
+import { bathDefinitions, fetchPages, getKppByRecord, yclientsRequest, YCLIENTS_COMPANY_ID } from '../yclientsReports.ts';
 import { buildFinanceReport, resolveMapping, type FinanceRecord, type FinanceReport, type FinanceTx } from './engine.ts';
 import { markFinanceSync, readFinanceMapping } from './store.ts';
 
-type Loaded = { transactions: FinanceTx[]; records: Map<number, FinanceRecord>; fetchedAt: string };
+type Loaded = { transactions: FinanceTx[]; records: Map<number, FinanceRecord>; fetchedAt: string; kpp: Parameters<typeof buildFinanceReport>[0]['kpp']; warnings: string[] };
 type CacheEntry = { expiresAt: number; promise: Promise<Loaded> };
 
 // Свой кеш вместо общего кеша транспорта: кнопка «Синхронизировать» должна
@@ -48,7 +48,16 @@ async function fetchFinanceData(from: string, to: string): Promise<Loaded> {
   extra.forEach((result) => {
     if (result.status === 'fulfilled' && result.value?.id) byId.set(Number(result.value.id), result.value);
   });
-  return { transactions, records: byId, fetchedAt: new Date().toISOString() };
+  const bathRows = { small: 'revenue.small_bath', 'big-1': 'revenue.big_bath', 'big-2': 'revenue.big_bath_2' };
+  const rowByStaff = new Map(bathDefinitions.map((bath) => [bath.staffId, bathRows[bath.id]]));
+  const visits = records.filter((record) => record.id && record.datetime && !record.deleted
+    && Number(record.attendance) !== -1 && rowByStaff.has(Number(record.staff_id)));
+  const checks = await getKppByRecord(visits, { from, to }, true);
+  const kpp = visits.flatMap((record) => (checks.amounts.get(Number(record.id)) ?? []).map((amount) => ({
+    recordId: Number(record.id), visitId: Number(record.visit_id), date: record.datetime ?? '', amount,
+    revenueRow: rowByStaff.get(Number(record.staff_id))!,
+  })));
+  return { transactions, records: byId, fetchedAt: new Date().toISOString(), kpp, warnings: checks.issues.map((issue) => issue.message) };
 }
 
 export async function loadFinanceData(from: string, to: string, force = false): Promise<Loaded> {
@@ -71,7 +80,12 @@ export async function loadFinanceData(from: string, to: string, force = false): 
 export async function getFinanceReport(from: string, to: string, force = false): Promise<{ report: FinanceReport; fetchedAt: string }> {
   const [data, store] = await Promise.all([loadFinanceData(from, to, force), readFinanceMapping()]);
   return {
-    report: buildFinanceReport({ from, to, transactions: data.transactions, records: data.records, mapping: resolveMapping(store) }),
+    report: buildFinanceReport({ from, to, ...data, mapping: resolveMapping(store) }),
     fetchedAt: data.fetchedAt,
   };
+}
+
+
+export function invalidateFinanceData() {
+  cache.clear();
 }

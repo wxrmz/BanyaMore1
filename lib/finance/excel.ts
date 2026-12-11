@@ -1,5 +1,6 @@
 import { deflateRawSync } from 'node:zlib';
 import type { FinanceReport } from './engine.ts';
+import { EXPENSE_COLUMNS, INCOME_COLUMNS, netIncomeRows, variableExpenseGroups } from './detail.ts';
 import { financeSheet, SHEET_COLUMNS, SHEET_FOOTER, SHEET_HEAD_FILL } from './sheet.ts';
 
 const escapeXml = (value: string) => value
@@ -11,8 +12,14 @@ const MAIN_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const RUB_FORMAT = 164;
 const INT_FORMAT = 1;
+const DATE_TIME_FORMAT = 165;
+const SIGNED_RUB_FORMAT = 166;
+const excelDate = (value: string) => {
+  const epochMs = Date.parse(value.replace(' ', 'T') + 'Z');
+  return Number.isFinite(epochMs) ? epochMs / 86_400_000 + 25569 : null;
+};
 
-type CellStyle = { fill?: string; font?: keyof typeof FONTS; format?: number; border?: boolean; align?: 'center' };
+type CellStyle = { fill?: string; font?: keyof typeof FONTS; format?: number; border?: boolean; align?: 'center'; wrap?: boolean };
 type Cell = string | number | null | { f: string; v: number };
 
 const FONTS = { bold: 1, head: 2, month: 3, large: 4, small: 5 } as const;
@@ -43,8 +50,8 @@ class Styles {
     const format = style.format ?? 0;
     const attrs = `numFmtId="${format}" fontId="${fontId}" fillId="${fillId}" borderId="${style.border ? 1 : 0}" xfId="0"`
       + `${format ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}${fillId ? ' applyFill="1"' : ''}${style.border ? ' applyBorder="1"' : ''}`;
-    const id = this.xfs.push(style.align
-      ? `<xf ${attrs} applyAlignment="1"><alignment horizontal="${style.align}" vertical="center"/></xf>`
+    const id = this.xfs.push(style.align || style.wrap
+      ? `<xf ${attrs} applyAlignment="1"><alignment ${style.align ? `horizontal="${style.align}"` : ''} vertical="center"${style.wrap ? ' wrapText="1"' : ''}/></xf>`
       : `<xf ${attrs}/>`) - 1;
     this.xfIndex.set(key, id);
     return id;
@@ -53,7 +60,7 @@ class Styles {
   xml() {
     const side = (name: string) => `<${name} style="thin"><color rgb="FF000000"/></${name}>`;
     return `${XML}<styleSheet xmlns="${MAIN_NS}">`
-      + `<numFmts count="1"><numFmt numFmtId="${RUB_FORMAT}" formatCode="#,##0.00&quot; ₽&quot;"/></numFmts>`
+      + `<numFmts count="3"><numFmt numFmtId="${RUB_FORMAT}" formatCode="#,##0.00&quot; ₽&quot;"/><numFmt numFmtId="${DATE_TIME_FORMAT}" formatCode="dd.mm.yyyy hh:mm"/><numFmt numFmtId="${SIGNED_RUB_FORMAT}" formatCode="+#,##0.00&quot; ₽&quot;;-#,##0.00&quot; ₽&quot;;#,##0.00&quot; ₽&quot;"/></numFmts>`
       + '<fonts count="6"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font>'
       + '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="20"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>'
       + '<font><b/><sz val="16"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="8"/><name val="Calibri"/><family val="2"/></font></fonts>'
@@ -69,13 +76,13 @@ const cellXml = (ref: string, value: Cell, style: number) => {
   const s = style ? ` s="${style}"` : '';
   if (value === null) return `<c r="${ref}"${s}/>`;
   if (typeof value === 'object') return `<c r="${ref}"${s}><f>${value.f}</f><v>${Math.round(value.v * 100) / 100}</v></c>`;
-  if (typeof value === 'number') return `<c r="${ref}"${s}><v>${Number.isFinite(value) ? Math.round(value * 100) / 100 : 0}</v></c>`;
+  if (typeof value === 'number') return `<c r="${ref}"${s}><v>${Number.isFinite(value) ? value : 0}</v></c>`;
   return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`;
 };
 
 type SheetRows = Array<{ cells: Cell[]; styles: number[]; height?: number }>;
 
-const sheetXml = (rows: SheetRows, widths: number[], extra: { print?: boolean; merges?: string[] } = {}) => {
+const sheetXml = (rows: SheetRows, widths: number[], extra: { print?: boolean; landscape?: boolean; merges?: string[] } = {}) => {
   const body = rows.map((row, r) => `<row r="${r + 1}"${row.height ? ` ht="${row.height}" customHeight="1"` : ''}>${
     row.cells.map((value, c) => cellXml(`${column(c)}${r + 1}`, value, row.styles[c] ?? 0)).join('')}</row>`).join('');
   return `${XML}<worksheet xmlns="${MAIN_NS}" xmlns:r="${REL_NS}">`
@@ -85,11 +92,11 @@ const sheetXml = (rows: SheetRows, widths: number[], extra: { print?: boolean; m
     + `<sheetData>${body}</sheetData>`
     + (extra.merges?.length ? `<mergeCells count="${extra.merges.length}">${extra.merges.map((ref) => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells>` : '')
     + '<pageMargins left="0.4" right="0.4" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'
-    + (extra.print ? '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/>' : '')
+    + (extra.print ? `<pageSetup paperSize="9" orientation="${extra.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="${extra.landscape ? 0 : 1}"/>` : '')
     + '</worksheet>';
 };
 
-export function financeWorkbookFiles(report: FinanceReport, previous?: FinanceReport | null): Array<[string, string]> {
+export function financeWorkbookFiles(report: FinanceReport, previous?: FinanceReport | null, view?: 'expenses' | 'income'): Array<[string, string]> {
   const styles = new Styles();
   const sheet = financeSheet(report, previous);
   const columns = [...SHEET_COLUMNS, ...(previous ? ['Всего (пред. период)', 'Разница'] : [])];
@@ -134,36 +141,89 @@ export function financeWorkbookFiles(report: FinanceReport, previous?: FinanceRe
     reportRows.push({ cells: [row.title, ...values], styles: [text, ...values.map(() => money)], height: row.kind === 'summary' ? 18 : undefined });
   }
   reportRows.push(edge(SHEET_FOOTER, 'head', 18));
+  for (const warning of report.warnings) {
+    const row = reportRows.length + 1;
+    merges.push(`A${row}:${column(columns.length - 1)}${row}`);
+    reportRows.push({ cells: [warning], styles: [styles.id({ fill: '#ffe699', wrap: true })], height: 28 });
+  }
   const rowTitles = new Map(report.blocks.flatMap((block) => block.rows.map((row) => [row.key, row.title] as const)));
   const bold = styles.id({ font: 'bold' });
   const plainMoney = styles.id({ format: RUB_FORMAT });
   const int = styles.id({ format: INT_FORMAT });
+  const date = styles.id({ format: DATE_TIME_FORMAT });
   const opHeader = ['Дата и время', 'Операция', 'Статья YCLIENTS', 'ID статьи', 'Сумма', 'Оплата', 'Касса', 'Комментарий', 'Источник', 'ID операции', 'Строка отчёта'];
   const operationRows: SheetRows = [
     { cells: opHeader, styles: opHeader.map(() => bold) },
     ...report.operations.map((op) => ({
-      cells: [op.vladDateTime, op.name, op.articleTitle, op.articleId, op.amount, op.payment === 'cash' ? 'Наличные' : 'Безналичные',
+      cells: [excelDate(op.vladDateTime), op.name, op.articleTitle, op.articleId, op.amount, op.payment === 'cash' ? 'Наличные' : 'Безналичные',
         op.accountTitle, op.comment, op.source, op.id, op.row ? rowTitles.get(op.row) ?? op.row : 'Нераспределено'],
-      styles: [0, 0, 0, 0, plainMoney, 0, 0, 0, 0, int, 0],
+      styles: [date, 0, 0, 0, plainMoney, 0, 0, 0, 0, int, 0],
     })),
+  ];
+  const period = `Владивосток: ${report.from} — ${report.to}`;
+  const expenseRows: SheetRows = [
+    { cells: [period], styles: [bold] },
+    { cells: EXPENSE_COLUMNS, styles: EXPENSE_COLUMNS.map(() => styles.id({ fill: '#d9e6f2', font: 'bold', border: true, wrap: true })), height: 25 },
+  ];
+  const expenseMerges = ['A1:J1'];
+  variableExpenseGroups(report).forEach((group, index) => {
+    const section = index % 2 ? '#c6e0b4' : '#f8cbad';
+    const rowFill = index % 2 ? '#e2efda' : '#fce4d6';
+    const label = styles.id({ fill: section, font: 'bold', border: true });
+    const currency = styles.id({ fill: section, font: 'bold', border: true, format: SIGNED_RUB_FORMAT });
+    const body = styles.id({ fill: rowFill, border: true, wrap: true });
+    expenseMerges.push(`A${expenseRows.length + 1}:J${expenseRows.length + 1}`);
+    expenseRows.push({ cells: [group.title], styles: [label] });
+    for (const operation of group.operations) {
+      expenseRows.push({
+        cells: [excelDate(operation.vladDateTime), operation.name, operation.articleTitle, operation.articleId, operation.amount,
+          operation.payment === 'cash' ? 'Наличные' : 'Безналичные', operation.accountTitle, operation.comment, operation.source, operation.id],
+        styles: [styles.id({ fill: rowFill, border: true, format: DATE_TIME_FORMAT }), body, body, body,
+          styles.id({ fill: rowFill, border: true, format: SIGNED_RUB_FORMAT }), body, body, body, body, body],
+      });
+    }
+    expenseRows.push({ cells: ['ИТОГО', null, null, null, group.total], styles: [label, label, label, label, currency] });
+  });
+  expenseRows.push({ cells: ['ВСЕГО', null, null, null, -report.totals.variable.total], styles: [bold, 0, 0, 0, plainMoney] });
+  const incomeRows: SheetRows = [
+    { cells: [period], styles: [styles.id({ fill: '#e2efda', font: 'bold', align: 'center' })] },
+    { cells: INCOME_COLUMNS, styles: INCOME_COLUMNS.map(() => styles.id({ fill: '#c6e0b4', font: 'bold', border: true })) },
+    ...netIncomeRows(report).map(({ title, values, fill }) => ({
+      cells: [title, ...values],
+      styles: [styles.id({ fill, font: 'bold', border: true, wrap: true }), ...values.map(() => styles.id({ fill, border: true, format: RUB_FORMAT }))],
+    })),
+  ];
+  const incomeMerges = ['A1:E1'];
+  for (const warning of report.warnings) {
+    const index = incomeRows.length + 1;
+    incomeMerges.push(`A${index}:E${index}`);
+    incomeRows.push({ cells: [warning], styles: [styles.id({ fill: '#ffe699', wrap: true })], height: 28 });
+  }
+  const expenseSheet = { name: 'Переменные расходы', xml: sheetXml(expenseRows, [20, 25, 26, 12, 17, 15, 19, 42, 20, 15], { print: true, landscape: true, merges: expenseMerges }), repeat: true };
+  const incomeSheet = { name: 'Чистый доход', xml: sheetXml(incomeRows, [40, 21, 21, 21, 22], { print: true, landscape: true, merges: incomeMerges }) };
+  const sheets = view === 'expenses' ? [expenseSheet] : view === 'income' ? [incomeSheet] : [
+    { name: 'Финотчёт', xml: sheetXml(reportRows, previous ? [36, 17, 19, 19, 21, 18] : [34, 19, 30, 22], { print: true, merges }) },
+    { name: 'Операции', xml: sheetXml(operationRows, [20, 32, 28, 10, 14, 13, 26, 32, 24, 14, 26]) },
+    expenseSheet, incomeSheet,
   ];
   const sheetType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
   const relsNs = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const printTitles = sheets.flatMap((entry, index) => 'repeat' in entry && entry.repeat
+    ? [`<definedName name="_xlnm.Print_Titles" localSheetId="${index}">'Переменные расходы'!$1:$2</definedName>`] : []).join('');
   return [
     ['[Content_Types].xml', `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`
       + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
       + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-      + `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="${sheetType}"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="${sheetType}"/>`
+      + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${sheetType}"/>`).join('')
       + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
     ['_rels/.rels', `${XML}<Relationships xmlns="${relsNs}"><Relationship Id="rId1" Type="${REL_NS}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ['xl/workbook.xml', `${XML}<workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}"><sheets>`
-      + '<sheet name="Финотчёт" sheetId="1" r:id="rId1"/><sheet name="Операции" sheetId="2" r:id="rId2"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
+      + sheets.map(({ name }, i) => `<sheet name="${name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')
+      + `</sheets>${printTitles ? `<definedNames>${printTitles}</definedNames>` : ''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
     ['xl/_rels/workbook.xml.rels', `${XML}<Relationships xmlns="${relsNs}">`
-      + `<Relationship Id="rId1" Type="${REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>`
-      + `<Relationship Id="rId2" Type="${REL_NS}/worksheet" Target="worksheets/sheet2.xml"/>`
-      + `<Relationship Id="rId3" Type="${REL_NS}/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/worksheets/sheet1.xml', sheetXml(reportRows, previous ? [36, 17, 19, 19, 21, 18] : [34, 19, 30, 22], { print: true, merges })],
-    ['xl/worksheets/sheet2.xml', sheetXml(operationRows, [17, 32, 28, 10, 14, 13, 26, 32, 24, 14, 26])],
+      + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL_NS}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+      + `<Relationship Id="rId${sheets.length + 1}" Type="${REL_NS}/styles" Target="styles.xml"/></Relationships>`],
+    ...sheets.map(({ xml }, i): [string, string] => [`xl/worksheets/sheet${i + 1}.xml`, xml]),
     ['xl/styles.xml', styles.xml()],
   ];
 }
@@ -225,4 +285,4 @@ export function zipFiles(files: Array<[string, string]>) {
   return Buffer.concat([...parts, ...central, end]);
 }
 
-export const financeReportToXlsx = (report: FinanceReport, previous?: FinanceReport | null) => zipFiles(financeWorkbookFiles(report, previous));
+export const financeReportToXlsx = (report: FinanceReport, previous?: FinanceReport | null, view?: 'expenses' | 'income') => zipFiles(financeWorkbookFiles(report, previous, view));

@@ -1,3 +1,4 @@
+import { recordWorkAction, type WorkEvent } from './workEvents.ts';
 import { readJson, updateJson } from './jsonStore.ts';
 import {
   bookingEndMs,
@@ -141,7 +142,15 @@ export type CleaningEntry = {
   timeChangedAt?: number;
 };
 
-export type CleaningStore = { syncedAt?: number; tasks: Record<string, CleaningEntry> };
+export type CleaningHistoryEntry = { id: string; bathId: string; bathTitle: string; bookingEnd: number; status: CleaningStatus | 'cancelled'; events: WorkEvent[]; cancelledAt?: string };
+export type CleaningStore = { syncedAt?: number; tasks: Record<string, CleaningEntry>; history?: Record<string, CleaningHistoryEntry> };
+
+export async function listCleaningHistory(bath?: string) {
+  const store = await readCleaningStore();
+  return Object.values(store.history ?? {})
+    .filter((entry) => !bath || entry.bathId === bath)
+    .sort((a, b) => (b.cancelledAt ?? b.events.at(-1)?.at ?? '').localeCompare(a.cancelledAt ?? a.events.at(-1)?.at ?? ''));
+}
 
 /**
  * Merges freshly computed tasks into the store (mutates it). Keeps worker statuses, drops tasks
@@ -237,6 +246,7 @@ export type CleaningTaskDto = {
   updatedBy: string | null;
   updatedAt: string | null;
   previousEndClock: string | null;
+  event?: WorkEvent | null;
 };
 
 export function toCleaningDto(id: string, entry: CleaningEntry, settings: CleaningSettings, now: number): CleaningTaskDto {
@@ -302,12 +312,24 @@ export async function applyCleaningAction(
   return updateCleaningStore((store) => {
     const entry = store.tasks[taskId];
     if (!entry) return null;
-    entry.status = action === 'start' ? 'in_progress' : action === 'done' ? 'done' : 'problem';
-    if (action === 'problem') entry.problem = problemText.slice(0, PROBLEM_MAX_LENGTH);
-    else delete entry.problem;
-    entry.updatedBy = who.slice(0, 80);
-    entry.updatedAt = now;
-    return toCleaningDto(taskId, entry, settings, now);
+    store.history ??= {};
+    const history = store.history[taskId] ?? {
+      id: taskId, bathId: entry.bathId, bathTitle: entry.bathTitle, bookingEnd: entry.bookingEnd, status: entry.status, events: [],
+    };
+    const event = action !== 'problem' && (entry.status === 'done' || (action === 'start' && entry.status === 'in_progress'))
+      ? null : recordWorkAction(history.events, action, who, now, problemText);
+    if (event) {
+      entry.status = action === 'done' || (entry.status === 'done' && action === 'problem') ? 'done'
+        : action === 'start' ? 'in_progress' : 'problem';
+      if (action === 'problem') entry.problem = event.text;
+      else delete entry.problem;
+      entry.updatedBy = event.by;
+      entry.updatedAt = now;
+      history.status = entry.status;
+      history.bookingEnd = entry.bookingEnd;
+      store.history[taskId] = history;
+    }
+    return { ...toCleaningDto(taskId, entry, settings, now), event };
   });
 }
 

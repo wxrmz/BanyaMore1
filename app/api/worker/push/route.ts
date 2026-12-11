@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const guard = await requireSession(request, { roles: ['worker'] });
+  const guard = await requireSession(request, { roles: ['worker', 'admin', 'owner', 'director'] });
   if (guard.response) return guard.response;
 
   try {
@@ -20,29 +20,29 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const guard = await requireSession(request, { roles: ['worker'] });
+  const guard = await requireSession(request, { roles: ['worker', 'admin', 'owner', 'director'] });
   if (guard.response) return guard.response;
   const parsed = await readBody(request);
   if ('response' in parsed) return parsed.response;
   const { body } = parsed;
-  if (!isValidSubscription(body.subscription) || !guard.session.workerId) {
+  if (!isValidSubscription(body.subscription) || !(guard.session.workerId || guard.session.role !== 'worker')) {
     return NextResponse.json({ ok: false, message: 'Некорректная подписка.' }, { status: 400 });
   }
 
-  await subscribeWorker(guard.session.workerId, body.subscription, request.headers.get('user-agent'));
+  await subscribeWorker(guard.session.workerId ?? `admin:${guard.session.login}`, body.subscription, request.headers.get('user-agent'));
   return NextResponse.json({ ok: true });
 }
 
 export async function DELETE(request: Request) {
-  const guard = await requireSession(request, { roles: ['worker'] });
+  const guard = await requireSession(request, { roles: ['worker', 'admin', 'owner', 'director'] });
   if (guard.response) return guard.response;
   const parsed = await readBody(request);
   if ('response' in parsed) return parsed.response;
   const { body } = parsed;
-  if (typeof body.endpoint !== 'string' || body.endpoint.length > 2048 || !guard.session.workerId) {
+  if (typeof body.endpoint !== 'string' || body.endpoint.length > 2048 || !(guard.session.workerId || guard.session.role !== 'worker')) {
     return NextResponse.json({ ok: false, message: 'Некорректные данные.' }, { status: 400 });
   }
 
-  await unsubscribeWorker(body.endpoint, guard.session.workerId);
+  await unsubscribeWorker(body.endpoint, guard.session.workerId ?? `admin:${guard.session.login}`);
   return NextResponse.json({ ok: true });
 }

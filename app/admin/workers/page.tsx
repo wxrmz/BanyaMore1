@@ -34,11 +34,11 @@ async function api(url: string, init?: RequestInit) {
 function PermissionChecks({ value, onChange }: { value: WorkerPermissions; onChange: (value: WorkerPermissions) => void }) {
   return (
     <div className="flex flex-wrap gap-4">
-      {([['cleaning', 'Уборка'], ['kitchen', 'Кухня']] as const).map(([key, label]) => (
+      {([['cleaning', 'Уборка'], ['kitchen', 'Кухня'], ['schedule', 'Просмотр бань на день']] as const).map(([key, label]) => (
         <label key={key} className="inline-flex min-h-[44px] cursor-pointer items-center gap-3 text-base font-bold text-[#f4eee4]">
           <input
             type="checkbox"
-            checked={value[key]}
+            checked={value[key] === true}
             onChange={(event) => onChange({ ...value, [key]: event.target.checked })}
             className="h-5 w-5 accent-[#d6a15f]"
           />
@@ -49,7 +49,7 @@ function PermissionChecks({ value, onChange }: { value: WorkerPermissions; onCha
   );
 }
 
-function WorkerCard({ worker, onChanged }: { worker: Worker; onChanged: () => void }) {
+function WorkerCard({ worker, onChanged, permissionsOnly }: { worker: Worker; onChanged: () => void; permissionsOnly: boolean }) {
   const [permissions, setPermissions] = useState(worker.permissions);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,7 +73,8 @@ function WorkerCard({ worker, onChanged }: { worker: Worker; onChanged: () => vo
 
   const patch = (body: Record<string, unknown>) =>
     api(`/api/admin/workers/${worker.id}`, { method: 'PATCH', body: JSON.stringify(body) });
-  const permissionsChanged = permissions.cleaning !== worker.permissions.cleaning || permissions.kitchen !== worker.permissions.kitchen;
+  const permissionsChanged = permissions.cleaning !== worker.permissions.cleaning || permissions.kitchen !== worker.permissions.kitchen
+    || Boolean(permissions.schedule) !== Boolean(worker.permissions.schedule);
 
   return (
     <li className={`app-rise ${cardClass} transition-opacity duration-300 ${worker.disabled ? 'opacity-70' : ''}`}>
@@ -99,6 +100,7 @@ function WorkerCard({ worker, onChanged }: { worker: Worker; onChanged: () => vo
         </div>
       </div>
 
+      {!permissionsOnly && <>
       <form
         className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end"
         onSubmit={(event) => {
@@ -135,12 +137,13 @@ function WorkerCard({ worker, onChanged }: { worker: Worker; onChanged: () => vo
           Удалить
         </button>
       </div>
+      </>}
       <p aria-live="polite" className="mt-3 min-h-[20px] text-sm font-semibold text-[#f0b45e]">{message}</p>
     </li>
   );
 }
 
-function WorkersManager() {
+function WorkersManager({ permissionsOnly }: { permissionsOnly: boolean }) {
   const [workers, setWorkers] = useState<Worker[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [login, setLogin] = useState('');
@@ -183,7 +186,7 @@ function WorkersManager() {
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-6">
       <h1 className="text-2xl font-extrabold sm:text-3xl">Работники</h1>
-      <form onSubmit={handleCreate} className={cardClass}>
+      {!permissionsOnly && <form onSubmit={handleCreate} className={cardClass}>
         <p className="text-[13px] font-extrabold uppercase tracking-[0.18em] text-[#d6a15f]">Новый работник</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <label className="block">
@@ -209,14 +212,14 @@ function WorkersManager() {
             {busy ? 'Сохранение...' : 'Добавить'}
           </button>
         </div>
-      </form>
+      </form>}
 
       {loadError ? <p className="text-base font-semibold text-[#f0b45e]">{loadError}</p> : null}
       {workers === null && !loadError ? <p className="text-base font-bold text-[#b9aea0]">Загрузка…</p> : null}
       {workers?.length === 0 ? <p className="text-base font-bold text-[#b9aea0]">Работников пока нет.</p> : null}
       {workers?.length ? (
         <ul className="grid gap-4 lg:grid-cols-2">
-          {workers.map((worker) => <WorkerCard key={worker.id} worker={worker} onChanged={load} />)}
+          {workers.map((worker) => <WorkerCard key={worker.id} worker={worker} onChanged={load} permissionsOnly={permissionsOnly} />)}
         </ul>
       ) : null}
     </div>
@@ -224,5 +227,5 @@ function WorkersManager() {
 }
 
 export default function AdminWorkersPage() {
-  return <AdminGate roles={['owner', 'director']}>{() => <WorkersManager />}</AdminGate>;
+  return <AdminGate roles={['owner', 'director', 'admin']}>{(identity) => <WorkersManager permissionsOnly={identity.role === 'admin'} />}</AdminGate>;
 }

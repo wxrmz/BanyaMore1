@@ -7,10 +7,12 @@ import type { AdminRole } from '@/lib/adminRoles';
 
 const LINKS: Array<{ href: string; label: string; roles: AdminRole[] }> = [
   { href: '/admin/calendar-note', label: 'Отчёты', roles: ['admin', 'owner', 'director', 'copy'] },
+  { href: '/admin/yclients', label: 'YCLIENTS', roles: ['admin', 'owner', 'director'] },
+  { href: '/admin/operation-history', label: 'История операций', roles: ['owner', 'director'] },
   { href: '/admin/finance', label: 'Финансовый отчёт', roles: ['owner', 'director'] },
   { href: '/admin/finance/mapping', label: 'Сопоставление статей', roles: ['owner', 'director'] },
   { href: '/admin/client-app', label: 'Клиентское приложение', roles: ['owner', 'director'] },
-  { href: '/admin/workers', label: 'Работники', roles: ['owner', 'director'] },
+  { href: '/admin/workers', label: 'Работники', roles: ['owner', 'director', 'admin'] },
   { href: '/admin/cleaning', label: 'Уборка', roles: ['owner', 'director', 'admin'] },
 ];
 

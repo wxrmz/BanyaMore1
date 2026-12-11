@@ -66,6 +66,7 @@ const LABELS: ReadonlyArray<[string, string]> = [
   ['fixed.kpp_checks', 'Чеки за кпп'],
   ['fixed.advertising', 'Реклама'],
   ['fixed.gasoline', 'БЕНЗИН'],
+  ['fixed.vladimir_salary', 'Зп Владимир Николаевич'],
   ['variable.statement', 'По выписке из лицевого счета пер.'],
   ['variable.construction', 'Строительные работы по Н.У.'],
   ['variable.materials', 'Закупка материалов'],
@@ -93,6 +94,7 @@ const LABELS: ReadonlyArray<[string, string]> = [
   ['credit.tbank_anatoly_card', 'Кредит. карта Т-БАНК Анатолий'],
 ];
 const LABEL = new Map(LABELS);
+export const financeSheetLabel = (key: string, title: string) => LABEL.get(key) ?? title;
 const ORDER = new Map(LABELS.map(([key], index) => [key, index]));
 
 const negate = (value: Amounts): Amounts => ({ cash: -value.cash, cashless: -value.cashless, total: -value.total });

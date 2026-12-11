@@ -1,3 +1,4 @@
+import { recordWorkAction, type WorkAction, type WorkEvent } from './workEvents.ts';
 import { readJson, updateJson } from './jsonStore.ts';
 import { BANYA_MORE_FINANCE_SOLD_ITEM_ENTRIES } from './yclientsFinanceConfig.ts';
 import { clock, localDate, parseYclientsTime, recordStartMs, workerBaths, workWindow, type LiveRecord, type WorkWindow } from './workerRecords.ts';
@@ -60,7 +61,7 @@ export function kitchenItemsOf(record: LiveRecord): KitchenItem[] {
   };
   for (const service of record.services ?? []) {
     const id = Number(service.id);
-    if (KITCHEN_SERVICE_IDS.has(id)) add(`s:${id}`, service.title, Math.max(0, Number(service.amount) || 1));
+    if (service.is_kitchen || KITCHEN_SERVICE_IDS.has(id)) add(`s:${id}`, service.title, Math.max(0, Number(service.amount) || 1));
   }
   for (const good of record.goods_transactions ?? []) {
     const id = Number(good.good_id);
@@ -85,6 +86,7 @@ export type KitchenSnapshot = {
   items: KitchenItem[];
   version: number;
   updatedAt: number;
+  comment?: string;
 };
 export type KitchenSnapshots = { records: Record<string, KitchenSnapshot> };
 
@@ -101,9 +103,10 @@ export type KitchenEvent = {
   items: KitchenItem[];
   changes?: KitchenChange[];
   comment?: string;
+  readyAt?: number;
   silent: boolean;
 };
-export type KitchenFeed = { events: KitchenEvent[] };
+export type KitchenFeed = { events: KitchenEvent[]; actions?: Record<string, WorkEvent[]>; archive?: Record<string, KitchenEvent> };
 
 const signature = (items: KitchenItem[]) => items.map((item) => `${item.key}x${item.qty}`).join(',');
 
@@ -143,7 +146,7 @@ export function diffKitchen(
 
   const emit = (recordId: number, snapshot: KitchenSnapshot, event: Omit<KitchenEvent, 'id' | 'recordId'>) => {
     snapshot.version += 1;
-    events.push({ id: `${recordId}-v${snapshot.version}`, recordId, ...event });
+    events.push({ id: `${recordId}-v${snapshot.version}`, recordId, readyAt: snapshot.startMs, ...event });
   };
 
   for (const record of records) {
@@ -160,8 +163,8 @@ export function diffKitchen(
     const at = changedAt !== null && changedAt <= now && localDate(changedAt) === localDate(now)
       && (!previous || changedAt > previous.updatedAt) ? changedAt : now;
     const silent = Boolean(options.firstRun) && (changedAt ?? 0) < now - SEED_SILENT_AFTER_MS;
-    const comment = safeComment(record.comment);
-    const extra = comment ? { comment } : {};
+    const comment = safeComment(record.kitchen_comment ?? record.comment);
+    const extra = { ...(comment ? { comment } : {}), readyAt: start };
 
     const snapshot = previous ?? { bathTitle, startMs: start, items: [], version: 0, updatedAt: now };
     if (!previous && !items.length) continue;
@@ -171,7 +174,7 @@ export function diffKitchen(
       emit(recordId, snapshot, { kind: 'new', bathTitle, at, items, silent, ...extra });
     } else if (snapshot.items.length && !items.length) {
       emit(recordId, snapshot, { kind: 'cancelled', bathTitle, at: now, items: snapshot.items, silent, ...extra });
-    } else if (items.length && (signature(items) !== signature(snapshot.items) || snapshot.bathTitle !== bathTitle)) {
+    } else if (items.length && (signature(items) !== signature(snapshot.items) || snapshot.bathTitle !== bathTitle || (snapshot.comment ?? '') !== comment || snapshot.startMs !== start)) {
       emit(recordId, snapshot, {
         kind: 'changed',
         bathTitle,
@@ -185,7 +188,7 @@ export function diffKitchen(
     } else {
       continue;
     }
-    Object.assign(snapshot, { bathTitle, startMs: start, items, updatedAt: now });
+    Object.assign(snapshot, { bathTitle, startMs: start, items, updatedAt: now, comment });
   }
 
   for (const [key, snapshot] of Object.entries(snapshots.records)) {
@@ -198,7 +201,7 @@ export function diffKitchen(
       if (movedStart !== null && movedItems.length) {
         const date = localDate(movedStart);
         const movedTo = `${date.slice(8, 10)}.${date.slice(5, 7)} в ${clock(movedStart)}`;
-        emit(Number(key), snapshot, { kind: 'moved', bathTitle: bathTitleOf(moved as LiveRecord), movedTo, at: now, items: movedItems, silent });
+        emit(Number(key), snapshot, { kind: 'moved', bathTitle: bathTitleOf(moved as LiveRecord), movedTo, at: now, readyAt: movedStart, items: movedItems, silent });
       } else {
         emit(Number(key), snapshot, { kind: 'cancelled', bathTitle: snapshot.bathTitle, at: now, items: snapshot.items, silent });
       }
@@ -253,6 +256,8 @@ export type KitchenEventDto = {
   items: Array<{ name: string; qty: number; weight: string | null }>;
   changes: Array<{ name: string; weight: string | null; before: number; after: number }>;
   comment: string | null;
+  readyAt?: string;
+  workflow?: WorkEvent[];
 };
 
 export const toKitchenDto = (event: KitchenEvent): KitchenEventDto => ({
@@ -268,6 +273,7 @@ export const toKitchenDto = (event: KitchenEvent): KitchenEventDto => ({
   items: event.items.map((item) => ({ name: item.name, qty: item.qty, weight: item.weight ?? null })),
   changes: (event.changes ?? []).map((change) => ({ name: change.name, weight: change.weight ?? null, before: change.before, after: change.after })),
   comment: event.comment ?? null,
+  ...(event.readyAt !== undefined ? { readyAt: new Date(event.readyAt).toISOString() } : {}),
 });
 
 /** Applies a poll's records: updates snapshots, appends events to the feed, returns the new events. */
@@ -278,6 +284,10 @@ export async function syncKitchen(records: LiveRecord[], window: Pick<WorkWindow
     await updateJson<KitchenFeed>(FEED_FILE, { events: [] }, (feed) => {
       if (!Array.isArray(feed.events)) feed.events = [];
       feed.events.push(...events);
+      feed.archive ??= {};
+      for (const event of events) {
+        if (event.kind === 'cancelled') feed.archive[event.id] = event;
+      }
       const kept = feed.events.filter((event) => event.at >= now - FEED_KEEP_MS).slice(-FEED_MAX);
       feed.events.splice(0, feed.events.length, ...kept);
     });
@@ -287,9 +297,33 @@ export async function syncKitchen(records: LiveRecord[], window: Pick<WorkWindow
 
 /** Newest first; `date` is a work date (06:00 → 06:00 Vladivostok), so night orders stay on their evening. */
 export async function listKitchenFeed(date: string): Promise<KitchenEventDto[]> {
-  const { events } = await readJson<KitchenFeed>(FEED_FILE, { events: [] });
+  const { events, actions } = await readJson<KitchenFeed>(FEED_FILE, { events: [] });
   return (Array.isArray(events) ? events : [])
     .filter((event) => workWindow(event.at).workDate === date)
     .sort((left, right) => right.at - left.at)
-    .map(toKitchenDto);
+    .map((event) => ({ ...toKitchenDto(event), workflow: actions?.[String(event.recordId)] ?? [] }));
+}
+
+
+export async function listKitchenHistory() {
+  const feed = await readJson<KitchenFeed>(FEED_FILE, { events: [] });
+  return Object.values(feed.archive ?? {}).sort((a, b) => b.at - a.at).slice(0, 250)
+    .map((event) => ({ ...toKitchenDto(event), workflow: feed.actions?.[String(event.recordId)] ?? [] }));
+}
+
+export async function applyKitchenAction(id: string, action: WorkAction, text: string, who: string) {
+  return updateJson<KitchenFeed, { event: WorkEvent | null; order: KitchenEventDto } | null>(FEED_FILE, { events: [] }, (feed) => {
+    const selected = feed.events.find((event) => event.id === id) ?? feed.archive?.[id];
+    if (!selected) return null;
+    const latest = [...feed.events].reverse().find((event) => event.recordId === selected.recordId) ?? selected;
+    if (latest.kind === 'cancelled' || latest.kind === 'moved' || latest.id !== selected.id) return null;
+    feed.actions ??= {};
+    const actions = feed.actions[String(selected.recordId)] ??= [];
+    const event = recordWorkAction(actions, action, who, Date.now(), text);
+    if (event && action === 'done') {
+      feed.archive ??= {};
+      feed.archive[selected.id] = selected;
+    }
+    return { event, order: { ...toKitchenDto(selected), workflow: actions } };
+  });
 }

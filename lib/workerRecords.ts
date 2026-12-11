@@ -12,11 +12,12 @@ export type LiveRecord = {
   deleted?: boolean;
   attendance?: number;
   comment?: string;
+  kitchen_comment?: string;
   last_change_date?: string;
   create_date?: string;
   client?: { id?: number } | null;
   staff?: { name?: string } | null;
-  services?: Array<{ id?: number; title?: string; amount?: number }>;
+  services?: Array<{ id?: number; title?: string; amount?: number; is_kitchen?: boolean }>;
   goods_transactions?: Array<{ good_id?: number; title?: string; amount?: number; deleted?: boolean }>;
 };
 

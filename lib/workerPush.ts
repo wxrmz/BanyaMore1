@@ -1,3 +1,4 @@
+import { adminAccountLogins } from './adminAuth.ts';
 import type { WorkerPermissions } from './adminRoles.ts';
 import { logNotification, wasSent } from './notificationLog.ts';
 import { isValidSubscription, sendPush, type PushOptions, type PushPayload, type PushSubscriptionJSON } from './push.ts';
@@ -60,16 +61,19 @@ export async function unsubscribeWorker(endpoint: string, workerId: string): Pro
  * removes gone subscriptions (and those of deleted workers), logs to the notification journal.
  */
 export async function notifyWorkers(
-  permission: keyof WorkerPermissions,
+  permission: keyof WorkerPermissions | 'all' | 'admins',
   payload: PushPayload,
   dedupeKey?: string,
-  options: PushOptions & { source?: 'auto' | 'manual' | 'scheduled' } = {},
+  options: PushOptions & { source?: 'auto' | 'manual' | 'scheduled'; workerIds?: string[] } = {},
 ): Promise<{ skipped: boolean; sent: number; failed: number }> {
   if (dedupeKey && (await wasSent(dedupeKey))) return { skipped: true, sent: 0, failed: 0 };
 
   const workers = await listWorkers();
-  const existing = new Set(workers.map((worker) => worker.id));
-  const recipients = new Set(workers.filter((worker) => !worker.disabled && worker.permissions[permission]).map((worker) => worker.id));
+  const admins = adminAccountLogins().map((login) => `admin:${login}`);
+  const existing = new Set([...workers.map((worker) => worker.id), ...admins]);
+  const recipients = new Set(permission === 'admins' ? admins : workers.filter((worker) => !worker.disabled
+    && (permission === 'all' || worker.permissions[permission])
+    && (!options.workerIds || options.workerIds.includes(worker.id))).map((worker) => worker.id));
   const records = await readJson<WorkerPushRecord[]>(FILE, []);
   const targets = (Array.isArray(records) ? records : []).filter((item) => recipients.has(item.workerId));
 

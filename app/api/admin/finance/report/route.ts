@@ -3,11 +3,12 @@ import { getFinanceReport } from '@/lib/finance/data';
 import type { FinanceReport } from '@/lib/finance/engine';
 import { financeAccessError, financeErrorResponse, parsePeriod, previousPeriod } from '@/lib/finance/http';
 import { readFinanceSync } from '@/lib/finance/store';
+import { variableExpenseGroups } from '@/lib/finance/detail';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const summary = ({ from, to, blocks, unmapped, totals, excluded, possibleDuplicates }: FinanceReport) => ({ from, to, blocks, unmapped, totals, excluded, possibleDuplicates });
+const summary = ({ from, to, blocks, unmapped, totals, excluded, possibleDuplicates, warnings }: FinanceReport) => ({ from, to, blocks, unmapped, totals, excluded, possibleDuplicates, warnings });
 
 /** GET — отчёт из кеша; POST — принудительная синхронизация с YCLIENTS (только same-origin). */
 async function respond(request: Request, force: boolean) {
@@ -24,6 +25,7 @@ async function respond(request: Request, force: boolean) {
     return NextResponse.json({
       ok: true,
       report: summary(current.report),
+      ...(search.get('view') === 'expenses' ? { expenses: variableExpenseGroups(current.report) } : {}),
       previous: previous ? summary(previous.report) : null,
       fetchedAt: current.fetchedAt,
       lastSuccessAt: sync.lastSuccessAt,

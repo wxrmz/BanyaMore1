@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import WorkerHistory from './WorkerHistory';
+import WorkerReminder from './WorkerReminder';
 import type { CleaningTaskDto } from '@/lib/cleaning';
 
 const REFRESH_MS = 20_000;
@@ -17,7 +19,7 @@ const statusTone: Record<CleaningTaskDto['status'], string> = {
   problem: 'border-[#e07a5f]/70 text-[#f0a08a]',
 };
 
-function TaskCard({ task, onChanged }: { task: CleaningTaskDto; onChanged: () => void }) {
+function TaskCard({ task, onChanged, canRemind }: { task: CleaningTaskDto; onChanged: () => void; canRemind: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [problemOpen, setProblemOpen] = useState(false);
@@ -47,7 +49,7 @@ function TaskCard({ task, onChanged }: { task: CleaningTaskDto; onChanged: () =>
 
   const alert = task.status !== 'done' && (task.overdue || task.urgent);
   return (
-    <li className={`app-rise ${cardClass} transition-[border-color,opacity] duration-500 ${alert ? 'border-[#e07a5f]/70' : 'border-[#d6a15f]/35'} ${task.status === 'done' ? 'opacity-60' : ''}`}>
+    <li id={`task-${task.id}`} className={`app-rise ${cardClass} transition-[border-color,opacity] duration-500 ${alert ? 'border-[#e07a5f]/70' : 'border-[#d6a15f]/35'} ${task.status === 'done' ? 'opacity-60' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-2xl font-extrabold">{task.bathTitle}</h3>
         <div className="flex flex-wrap gap-2">
@@ -114,6 +116,7 @@ function TaskCard({ task, onChanged }: { task: CleaningTaskDto; onChanged: () =>
           </div>
         </form>
       ) : null}
+      {canRemind && <WorkerReminder kind="cleaning" task={task.id} initial={`Уборка · ${task.bathTitle}`} />}
       <p aria-live="polite" className="mt-2 min-h-[20px] text-sm font-semibold text-[#f0b45e]">{message}</p>
     </li>
   );
@@ -146,10 +149,11 @@ function BathSummary({ tasks }: { tasks: CleaningTaskDto[] }) {
   );
 }
 
-export default function CleaningBoard({ summary = false }: { summary?: boolean }) {
+export default function CleaningBoard({ summary = false, focusId, canRemind = summary }: { summary?: boolean; focusId?: string; canRemind?: boolean }) {
   const [tasks, setTasks] = useState<CleaningTaskDto[] | null>(null);
   const [error, setError] = useState('');
   const [failing, setFailing] = useState(false);
+  const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -169,6 +173,10 @@ export default function CleaningBoard({ summary = false }: { summary?: boolean }
     const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, REFRESH_MS);
     return () => clearInterval(timer);
   }, [load]);
+
+  useEffect(() => {
+    if (focusId && tasks) document.getElementById(`task-${focusId}`)?.scrollIntoView({ block: 'center' });
+  }, [focusId, tasks]);
 
   const problems = tasks?.filter((task) => task.status === 'problem') ?? [];
   return (
@@ -192,9 +200,10 @@ export default function CleaningBoard({ summary = false }: { summary?: boolean }
       ) : null}
       {tasks?.length ? (
         <ul className="grid gap-4 lg:grid-cols-2">
-          {tasks.map((task) => <TaskCard key={task.id} task={task} onChanged={load} />)}
+          {tasks.map((task) => <TaskCard key={task.id} task={task} onChanged={() => { setVersion((value) => value + 1); void load(); }} canRemind={canRemind} />)}
         </ul>
       ) : null}
+      <WorkerHistory kind="cleaning" update={version} focusId={focusId && !tasks?.some((task) => task.id === focusId) ? focusId : undefined} />
     </div>
   );
 }

@@ -12,14 +12,15 @@ export async function GET(request: Request) {
   const search = new URL(request.url).searchParams;
   const period = parsePeriod(search);
   if (period instanceof NextResponse) return period;
+  const view = search.get('view') === 'expenses' ? 'expenses' : search.get('view') === 'income' ? 'income' : undefined;
   try {
     const { report } = await getFinanceReport(period.from, period.to);
-    const prev = search.get('compare') === '1' ? previousPeriod(period.from, period.to) : null;
+    const prev = !view && search.get('compare') === '1' ? previousPeriod(period.from, period.to) : null;
     const previous = prev ? (await getFinanceReport(prev.from, prev.to)).report : null;
-    return new NextResponse(new Uint8Array(financeReportToXlsx(report, previous)), {
+    return new NextResponse(new Uint8Array(financeReportToXlsx(report, previous, view)), {
       headers: {
         'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'Content-Disposition': `attachment; filename="finance-${period.from}_${period.to}.xlsx"`,
+        'Content-Disposition': `attachment; filename="${view ?? 'finance'}-${period.from}_${period.to}.xlsx"`,
         'Cache-Control': 'no-store',
       },
     });

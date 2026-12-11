@@ -106,9 +106,9 @@ const cleanPassword = (value: unknown) => {
 
 const cleanPermissions = (value: unknown): WorkerPermissions => {
   if (!value || typeof value !== 'object') throw new WorkerInputError('Укажите доступ.');
-  const { cleaning, kitchen } = value as Record<string, unknown>;
-  if (typeof cleaning !== 'boolean' || typeof kitchen !== 'boolean') throw new WorkerInputError('Укажите доступ.');
-  return { cleaning, kitchen };
+  const { cleaning, kitchen, schedule } = value as Record<string, unknown>;
+  if (typeof cleaning !== 'boolean' || typeof kitchen !== 'boolean' || (schedule !== undefined && typeof schedule !== 'boolean')) throw new WorkerInputError('Укажите доступ.');
+  return { cleaning, kitchen, ...(schedule !== undefined ? { schedule } : {}) };
 };
 
 export async function listWorkers(): Promise<PublicWorker[]> {

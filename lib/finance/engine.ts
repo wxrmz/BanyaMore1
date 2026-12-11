@@ -3,6 +3,7 @@
  * Ничего не хранит — любое изменение сопоставления пересчитывается сразу.
  */
 import { BANYA_MORE_FINANCE_SOLD_ITEM_ENTRIES } from '../yclientsFinanceConfig.ts';
+import { isKppChecksTitle } from '../yclientsReports.ts';
 import {
   DEFAULT_ARTICLE_RULES,
   type ArticleRule,
@@ -35,6 +36,11 @@ export type FinanceTx = {
 };
 export type FinanceRecord = {
   id?: number;
+  visit_id?: number;
+  staff_id?: number;
+  datetime?: string;
+  deleted?: boolean;
+  attendance?: number;
   services?: Array<{ id?: number; title?: string }>;
   goods_transactions?: Array<{ id?: number; good_id?: number; title?: string }>;
 };
@@ -138,6 +144,7 @@ export type FinanceReport = {
   excluded: { deleted: number; duplicates: number; outOfPeriod: number; transfers: number };
   /** Возможный двойной ввод: в отчёте учтены все операции, человек проверяет и исправляет в YCLIENTS. */
   possibleDuplicates: Array<{ date: string; amount: number; operations: FinanceOperation[] }>;
+  warnings: string[];
 };
 
 const vladFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -267,12 +274,16 @@ export function buildFinanceReport({
   transactions,
   records,
   mapping,
+  kpp = [],
+  warnings = [],
 }: {
   from: string;
   to: string;
   transactions: FinanceTx[];
   records: Map<number, FinanceRecord>;
   mapping: EffectiveMapping;
+  kpp?: Array<{ recordId: number; visitId: number; date: string; amount: number; revenueRow: string }>;
+  warnings?: string[];
 }): FinanceReport {
   const rowDefs = new Map(mapping.rows.map((row) => [row.key, row]));
   const excluded = { deleted: 0, duplicates: 0, outOfPeriod: 0, transfers: 0 };
@@ -332,6 +343,8 @@ export function buildFinanceReport({
         itemStat[payment] += amount;
         itemStats.set(item.key, itemStat);
       }
+    } else if (amount < 0 && isKppChecksTitle(articleTitle)) {
+      row = 'fixed.kpp_checks';
     } else if (rule) {
       row = rowByComment(rule, comment);
     }
@@ -357,7 +370,25 @@ export function buildFinanceReport({
     });
   }
 
-  // Суммы в копейках, расходы в своих блоках показываем положительными (как в эталоне).
+  const manualChecks = inPeriod.filter((tx) => num(tx.amount) < 0 && isKppChecksTitle(tx.expense?.title)
+    && paymentOf(tx, mapping, articleRuleFor(mapping, String(tx.expense?.id ?? ''), tx.expense?.title ?? '')) === 'cashless');
+  for (const [index, check] of kpp.entries()) {
+    const date = vladivostokDateTimeOf(check.date);
+    if (date.slice(0, 10) < from || date.slice(0, 10) > to || ![200, 400, 600, 800].includes(check.amount)) continue;
+    const match = manualChecks.findIndex((tx) => kop(num(tx.amount)) === -kop(check.amount)
+      && ((check.recordId > 0 && num(tx.record_id) === check.recordId) || (check.visitId > 0 && num(tx.visit_id) === check.visitId)));
+    const op: FinanceOperation = {
+      id: -2 * index - 1, recordId: check.recordId, date: check.date, vladDateTime: date,
+      name: `Акция ${check.amount} КПП`, articleId: '', articleTitle: 'Чеки КПП',
+      amount: check.amount, payment: 'cashless', accountId: 0, accountTitle: 'Расчёт КПП',
+      comment: '', source: 'Лояльность YCLIENTS', row: check.revenueRow, group: null, itemKey: null,
+    };
+    operations.push(op);
+    if (match >= 0) manualChecks.splice(match, 1);
+    else operations.push({ ...op, id: op.id - 1, amount: -op.amount, row: 'fixed.kpp_checks' });
+  }
+
+  // Суммы в копейках, расходы в своих блоках показываем положительными.
   const sums = new Map<string, Amounts & { count: number }>();
   const add = (key: string, op: FinanceOperation, sign: number) => {
     const current = sums.get(key) ?? { ...zero(), count: 0 };
@@ -461,7 +492,7 @@ export function buildFinanceReport({
     operations: group.flatMap((tx) => operationById.get(num(tx.id)) ?? []),
   })).filter((group) => group.operations.length > 1).sort((left, right) => left.date.localeCompare(right.date));
 
-  return { from, to, blocks, unmapped, totals, operations, articles, items, accounts, excluded, possibleDuplicates };
+  return { from, to, blocks, unmapped, totals, operations, articles, items, accounts, excluded, possibleDuplicates, warnings };
 }
 
 /** Ячейка отчёта → операции, из которых она сложилась. */

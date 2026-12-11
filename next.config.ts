@@ -8,14 +8,14 @@ const httpsReady = process.env.SITE_HTTPS !== 'off';
 // Content-Security-Policy: only our own code plus the services the site really uses
 // (Yandex Metrika, 2GIS map tiles, Google Fonts, YCLIENTS booking links).
 // 'unsafe-inline' for scripts is required by the inline theme/Metrika snippets in app/layout.tsx.
-const contentSecurityPolicy = [
+const contentSecurityPolicy = (roistat = false) => [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProduction ? '' : " 'unsafe-eval'"} https://mc.yandex.ru https://yastatic.net`,
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  `script-src 'self' 'unsafe-inline'${isProduction ? '' : " 'unsafe-eval'"} https://mc.yandex.ru https://yastatic.net${roistat ? ' https://cloud.roistat.com' : ''}`,
+  `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com${roistat ? ' https://cloud.roistat.com' : ''}`,
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://mc.yandex.ru https://*.yandex.ru https://*.yandex.net https://*.maps.2gis.com",
-  `connect-src 'self' https://mc.yandex.ru https://*.yandex.ru wss://mc.yandex.ru${isProduction ? '' : ' ws: http://localhost:* http://127.0.0.1:*'}`,
-  "frame-src https://yandex.ru https://*.yandex.ru https://*.yclients.com",
+  `img-src 'self' data: blob: https://mc.yandex.ru https://*.yandex.ru https://*.yandex.net https://*.maps.2gis.com${roistat ? ' https://cloud.roistat.com' : ''}`,
+  `connect-src 'self' https://mc.yandex.ru https://*.yandex.ru wss://mc.yandex.ru${isProduction ? '' : ' ws: http://localhost:* http://127.0.0.1:*'}${roistat ? ' https://cloud.roistat.com' : ''}`,
+  "frame-src https://yandex.ru https://*.yandex.ru https://*.yclients.com https://wahelp.ru https://*.wahelp.ru",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -42,9 +42,10 @@ const nextConfig: NextConfig = {
           ...(httpsReady
             ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
             : []),
-          { key: 'Content-Security-Policy', value: contentSecurityPolicy },
+          { key: 'Content-Security-Policy', value: contentSecurityPolicy() },
         ],
       },
+      { source: '/', headers: [{ key: 'Content-Security-Policy', value: contentSecurityPolicy(true) }] },
       {
         source: '/admin/:path*',
         headers: [

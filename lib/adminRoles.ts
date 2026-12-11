@@ -1,7 +1,7 @@
 export type AdminRole = 'admin' | 'owner' | 'director' | 'copy' | 'worker';
 
 /** Что работнику (роль worker) показывают на /worker. */
-export type WorkerPermissions = { cleaning: boolean; kitchen: boolean };
+export type WorkerPermissions = { cleaning: boolean; kitchen: boolean; schedule?: boolean };
 
 export type AdminAccess = {
   fullReports: boolean;

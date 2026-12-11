@@ -19,7 +19,7 @@ type YclientsEnvelope<T> = {
 };
 
 type RawCategory = { id?: number; title?: string };
-type RawService = {
+export type RawService = {
   id?: number;
   title?: string;
   booking_title?: string;
@@ -27,8 +27,9 @@ type RawService = {
   price_min?: number;
   price_max?: number;
   active?: boolean | number;
+  staff?: Array<{ id?: number }>;
 };
-type RawRecordService = {
+export type RawRecordService = {
   id?: number;
   title?: string;
   first_cost?: number;
@@ -37,9 +38,11 @@ type RawRecordService = {
   cost_per_unit?: number;
   manual_cost?: number;
   discount?: number;
+  deleted?: boolean;
+  is_kitchen?: boolean;
   amount?: number;
 };
-type RawTransaction = {
+export type RawTransaction = {
   id?: number;
   date?: string;
   last_change_date?: string;
@@ -64,7 +67,7 @@ type RawConsumable = {
   service_id?: number;
   deleted?: boolean;
 };
-type RawGoodsTransaction = {
+export type RawGoodsTransaction = {
   id?: number;
   title?: string;
   amount?: number;
@@ -78,16 +81,18 @@ type RawGoodsTransaction = {
   discount?: number;
   deleted?: boolean;
 };
-type RawRecord = {
+export type RawRecord = {
   id?: number;
   activity_id?: number;
   staff_id?: number;
   datetime?: string;
+  last_change_date?: string;
   date?: string;
   seance_length?: number;
   length?: number;
   technical_break_duration?: number;
-  visit_id?: number;
+  visit_id?: number | string;
+  documents?: Array<{ id?: number; type_id?: number; storage_id?: number }>;
   deleted?: boolean;
   comment?: string;
   attendance?: number;
@@ -96,7 +101,7 @@ type RawRecord = {
   prepaid_confirmed?: boolean;
   paid_full?: number | boolean;
   staff?: { id?: number; name?: string };
-  client?: { id?: number; name?: string; phone?: string; email?: string } | null;
+  client?: { id?: number; name?: string; phone?: string; email?: string; comment?: string } | null;
   services?: RawRecordService[];
   consumables?: RawConsumable[];
   goods_transactions?: RawGoodsTransaction[];
@@ -106,6 +111,8 @@ type RawRecord = {
 type RawGood = {
   good_id?: number;
   title?: string;
+  is_serial_number_required?: boolean;
+  type_id?: number;
   category?: string;
   category_title?: string;
   category_parent_title?: string;
@@ -298,9 +305,11 @@ export async function yclientsRequest<T>(path: string, init?: RequestInit, optio
     } catch {
       throw new YclientsReportsError('YCLIENTS временно не отвечает.');
     }
+    if (response.status === 204 && method !== 'GET') return undefined as T;
     const payload = (await response.json().catch(() => null)) as YclientsEnvelope<T> | T | null;
     if (response.ok && Array.isArray(payload)) return payload as T;
     const envelope = payload as YclientsEnvelope<T> | null;
+    if (response.ok && method !== 'GET' && envelope?.success === true && envelope.data === undefined) return undefined as T;
     if (!response.ok || envelope?.success === false || envelope?.data === undefined) {
       const permissionDenied = response.status === 401 || response.status === 403;
       throw new YclientsReportsError(
@@ -344,7 +353,7 @@ const definedNumber = (...values: unknown[]) => {
   return null;
 };
 const normalizedTitle = (value?: string) => value?.trim().toLocaleLowerCase('ru-RU') ?? '';
-const isKppChecksTitle = (value?: string) => {
+export const isKppChecksTitle = (value?: string) => {
   const title = normalizedTitle(value);
   return title.includes('кпп') && /чек/.test(title);
 };
@@ -432,7 +441,7 @@ type Catalog = {
   issues: DataIssue[];
 };
 
-async function getCatalog(): Promise<Catalog> {
+export async function getCatalog(): Promise<Catalog> {
   const settled = await Promise.allSettled([
     yclientsRequest<RawService[]>(`/services/${COMPANY_ID}?count=300`),
     yclientsRequest<RawCategory[]>(`/service_categories/${COMPANY_ID}`),
@@ -465,6 +474,15 @@ async function getCatalog(): Promise<Catalog> {
     storages,
     issues,
   };
+}
+
+export async function currentKitchenServiceIds() {
+  const [services, categories] = await Promise.all([
+    yclientsRequest<RawService[]>(`/services/${COMPANY_ID}?count=300`),
+    yclientsRequest<RawCategory[]>(`/service_categories/${COMPANY_ID}`),
+  ]);
+  const kitchenCategories = new Set(categories.filter((item) => /кухня/i.test(item.title ?? '')).map((item) => Number(item.id)));
+  return new Set(services.filter((item) => kitchenCategories.has(Number(item.category_id))).map((item) => Number(item.id)));
 }
 
 const goodDetailsCache = new Map<number, Promise<RawGood | null>>();
@@ -531,7 +549,7 @@ const reportRangeChunks = (from: string, to: string, chunkDays = 180) => {
   return chunks;
 };
 
-async function getRecords(from: string, to: string) {
+export async function getRecords(from: string, to: string, force = false) {
   const records: RawRecord[] = [];
   for (const chunk of reportRangeChunks(from, to)) {
     records.push(...await fetchPages<RawRecord>((page, count) => {
@@ -544,14 +562,14 @@ async function getRecords(from: string, to: string) {
         include_finance_transactions: '1',
       });
       return `/records/${COMPANY_ID}?${query}`;
-    }, 200));
+    }, 200, { force }));
   }
   return records
     .filter((record) => !record.deleted && recordLocalDate(record) >= from && recordLocalDate(record) <= to)
     .sort((left, right) => recordDateTime(left).localeCompare(recordDateTime(right)));
 }
 
-async function getTransactions(from: string, to: string) {
+export async function getTransactions(from: string, to: string, force = false) {
   const transactions: RawTransaction[] = [];
   for (const chunk of reportRangeChunks(from, to)) {
     transactions.push(...await fetchPages<RawTransaction>((page, count) => {
@@ -563,25 +581,20 @@ async function getTransactions(from: string, to: string) {
         deleted: '0',
       });
       return `/transactions/${COMPANY_ID}?${query}`;
-    }, 200));
+    }, 200, { force }));
   }
   return transactions;
 }
 
 const kppAmountFromTitle = (title: string) =>
   /КПП/i.test(title) ? numberValue(title.match(/(?:^|\D)(200|400|600|800)(?:\D|$)/)?.[1]) : 0;
-const kppFallbackFromRecord = (record: RawRecord) => {
-  const amounts: number[] = [];
-  const visit = (value: unknown) => {
-    if (typeof value === 'string') {
-      const amount = kppAmountFromTitle(value);
-      if (amount) amounts.push(amount);
-    } else if (Array.isArray(value)) value.forEach(visit);
-    else if (value && typeof value === 'object') Object.values(value).forEach(visit);
-  };
-  visit(record);
-  return amounts.length ? Math.max(...amounts) : 0;
-};
+export function kppAmountsOf(transactions: RawLoyaltyTransaction[]) {
+  return transactions.flatMap((transaction) => {
+    const nominal = kppAmountFromTitle(transaction.program?.title ?? '');
+    return nominal && transaction.is_discount !== false && !transaction.is_loyalty_withdraw
+      && Number(transaction.status_id ?? 1) === 1 ? [nominal] : [];
+  });
+}
 
 async function runPool<T>(tasks: Array<() => Promise<T>>, limit: number) {
   const results = new Array<T>(tasks.length);
@@ -592,40 +605,33 @@ async function runPool<T>(tasks: Array<() => Promise<T>>, limit: number) {
   return results;
 }
 
-async function getKppByRecord(records: RawRecord[], period: ReportRange) {
+export async function getKppByRecord(records: Array<Pick<RawRecord, 'id' | 'visit_id'>>, period: ReportRange, force = false) {
+  const visits = new Map<number, number>();
+  for (const record of records) {
+    const visitId = Number(record.visit_id);
+    if (record.id && visitId && !visits.has(visitId)) visits.set(visitId, record.id);
+  }
   const pairs = await runPool(
-    records.map((record) => async () => {
-      const fallback = kppFallbackFromRecord(record);
-      const visitId = numberValue(record.visit_id);
-      if (!visitId) return { recordId: numberValue(record.id), amount: fallback, failed: false };
+    [...visits].map(([visitId, recordId]) => async () => {
       try {
-        const transactions = await yclientsRequest<RawLoyaltyTransaction[]>(`/visit/loyalty/transactions/${visitId}`);
-        const amount = transactions.reduce((sum, transaction) => {
-          if (
-            transaction.is_discount === false ||
-            transaction.is_loyalty_withdraw ||
-            numberValue(transaction.status_id || 1) !== 1
-          ) return sum;
-          const actual = Math.abs(numberValue(transaction.amount));
-          const fromTitle = kppAmountFromTitle(transaction.program?.title ?? '');
-          return sum + (actual || fromTitle);
-        }, 0);
-        return { recordId: numberValue(record.id), amount: Math.round(amount || fallback), failed: false };
+        const transactions = await yclientsRequest<RawLoyaltyTransaction[]>(`/visit/loyalty/transactions/${visitId}`, undefined, { force });
+        return { recordId, amounts: kppAmountsOf(transactions), failed: false };
       } catch {
-        return { recordId: numberValue(record.id), amount: fallback, failed: true };
+        return { recordId, amounts: [] as number[], failed: true };
       }
     }),
     4,
   );
   const failed = pairs.filter((pair) => pair.failed);
   return {
-    values: new Map(pairs.map((pair) => [pair.recordId, pair.amount])),
+    values: new Map(pairs.map((pair) => [pair.recordId, pair.amounts.reduce((sum, amount) => sum + amount, 0)])),
+    amounts: new Map(pairs.map((pair) => [pair.recordId, pair.amounts])),
     issues: failed.length ? [{
       id: 'loyalty:kpp',
       source: 'Акции и скидки КПП YCLIENTS',
       period: `${period.from} — ${period.to}`,
       reason: 'partial' as const,
-      message: `Не удалось проверить программы лояльности у ${failed.length} ${failed.length === 1 ? 'записи' : 'записей'}; использован резервный поиск по данным записи.`,
+      message: `YCLIENTS не вернул данные по акциям КПП для ${failed.length} визитов. Повторите синхронизацию.`,
     }] : [],
   };
 }
@@ -643,7 +649,7 @@ const internalTransferExpenseIds = new Set(
     ...(process.env.YCLIENTS_INTERNAL_TRANSFER_EXPENSE_IDS ?? '').split(',').map(Number),
   ].filter((value) => Number.isFinite(value) && value > 0),
 );
-const isInternalTransfer = (transaction: RawTransaction) => {
+export const isInternalTransfer = (transaction: RawTransaction) => {
   const text = normalizedTitle(`${transaction.expense?.title ?? ''} ${transaction.comment ?? ''} ${transaction.description ?? ''}`);
   return internalTransferExpenseIds.has(numberValue(transaction.expense?.id)) || /перемещ|между касс|внутренн.*перевод/.test(text);
 };
@@ -656,12 +662,14 @@ export function calculateDailyReport({
   kppCompensation,
   kppCheckAmounts = [],
   kppByRecord,
+  kppChecks,
 }: {
   date: string;
   transactions: RawTransaction[];
   kppCompensation: number;
   kppCheckAmounts?: number[];
   kppByRecord?: Map<number, number>;
+  kppChecks?: Array<{ recordId: number; visitId: number; amount: number }>;
 }): DailyReport {
   let income = 0;
   let expense = 0;
@@ -676,31 +684,19 @@ export function calculateDailyReport({
     unique.set(key, transaction);
   });
   const active = Array.from(unique.values());
-  const linkedKppRecordIds = new Set(
-    active
-      .filter((transaction) => isKppChecksTitle(transaction.expense?.title))
-      .map((transaction) => numberValue(transaction.record_id))
-      .filter(Boolean),
-  );
-  const unmatchedKppExpenseAmounts = active
-    .filter((transaction) => isKppChecksTitle(transaction.expense?.title) && !numberValue(transaction.record_id))
-    .map((transaction) => Math.abs(numberValue(transaction.amount)));
-  const effectiveKppAmounts = kppByRecord
-    ? Array.from(kppByRecord, ([recordId, amount]) => ({ recordId, amount }))
-      .filter(({ recordId, amount }) => {
-        if (linkedKppRecordIds.has(recordId)) return false;
-        const matchingIndex = unmatchedKppExpenseAmounts.findIndex((candidate) => Math.abs(candidate - amount) < 0.01);
-        if (matchingIndex >= 0) {
-          unmatchedKppExpenseAmounts.splice(matchingIndex, 1);
-          return false;
-        }
-        return amount > 0;
-      })
-      .map(({ amount }) => amount)
+  const matched = active.filter((tx) => numberValue(tx.amount) < 0 && isKppChecksTitle(tx.expense?.title) && cashlessAccount(tx));
+  const appliedChecks = kppChecks ?? (kppByRecord ? [...kppByRecord].map(([recordId, amount]) => ({ recordId, visitId: 0, amount })) : undefined);
+  const effectiveKppAmounts = appliedChecks
+    ? appliedChecks.filter(({ recordId, visitId, amount }) => {
+      if (amount <= 0) return false;
+      const index = matched.findIndex((tx) => Math.round(Math.abs(numberValue(tx.amount)) * 100) === Math.round(amount * 100)
+        && ((recordId > 0 && numberValue(tx.record_id) === recordId) || (visitId > 0 && numberValue(tx.visit_id) === visitId)));
+      if (index < 0) return true;
+      matched.splice(index, 1);
+      return false;
+    }).map(({ amount }) => amount)
     : kppCheckAmounts;
-  const effectiveKppCompensation = kppByRecord
-    ? effectiveKppAmounts.reduce((sum, amount) => sum + amount, 0)
-    : kppCompensation;
+  const effectiveKppCompensation = appliedChecks ? effectiveKppAmounts.reduce((sum, amount) => sum + amount, 0) : kppCompensation;
 
   // Cheques are redeemed revenue: they increase the day's receipts, while the
   // matching "Чеки КПП" row remains an expense when calculating cash to hand in.
@@ -762,7 +758,9 @@ export function calculateDailyReport({
     return left.title.localeCompare(right.title, 'ru');
   });
   const checkCounts = new Map<number, number>();
-  const sourceCheckAmounts = effectiveKppAmounts.length
+  const sourceCheckAmounts = appliedChecks?.length
+    ? appliedChecks.map(({ amount }) => amount)
+    : effectiveKppAmounts.length
     ? effectiveKppAmounts
     : effectiveKppCompensation > 0
       ? [effectiveKppCompensation]
@@ -856,7 +854,7 @@ export function buildBaths(
       kppChecks,
       discounts,
       records: bathRecords.map((record) => {
-        const services = (record.services ?? []).map((service) => ({
+        const services = (record.services ?? []).filter((service) => !service.deleted).map((service) => ({
           id: numberValue(service.id),
           title: service.title?.trim() || 'Услуга',
           price: serviceUnitPrice(service),
@@ -955,7 +953,7 @@ const splitGoodCategory = (good: RawGood) => {
   };
 };
 
-function buildStockReport(catalog: Catalog): StockRow[] {
+export function buildStockReport(catalog: Catalog): StockRow[] {
   const storageTitles = new Map(catalog.storages.map((storage) => [numberValue(storage.id), storage.title?.trim() || 'Склад']));
   const rows: StockRow[] = [];
   catalog.goods.forEach((good) => {
@@ -1243,12 +1241,14 @@ export async function getAdminDashboard(
     : [];
   const kppLookup = includeReports
     ? await getKppByRecord(kppRecords, { from, to })
-    : { values: new Map<number, number>(), issues: [] as DataIssue[] };
+    : { values: new Map<number, number>(), amounts: new Map<number, number[]>(), issues: [] as DataIssue[] };
   const kppByRecord = kppLookup.values;
-  const kppCheckAmounts = Array.from(kppByRecord.values()).filter((amount) => amount > 0);
-  const kppCompensation = kppCheckAmounts.reduce((sum, amount) => sum + amount, 0);
+  const kppChecks = kppRecords.flatMap((record) => (kppLookup.amounts.get(Number(record.id)) ?? []).map((amount) => ({
+    recordId: Number(record.id), visitId: Number(record.visit_id), amount,
+  })));
+  const kppCompensation = kppChecks.reduce((sum, check) => sum + check.amount, 0);
   const report = includeReports && transactionsResult.ok
-    ? calculateDailyReport({ date, transactions, kppCompensation, kppCheckAmounts, kppByRecord })
+    ? calculateDailyReport({ date, transactions, kppCompensation, kppChecks })
     : undefined;
   const salesResult = includeReports && recordsResult.ok ? buildSalesReports(rangeRecords, catalog) : null;
   const { dataIssues: salesIssues, ...sales } = salesResult ?? {

@@ -1,5 +1,6 @@
 'use client';
 
+import DailyReportImages from './DailyReportImages';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AvailabilityBath, buildFreeWindowsFromAvailability } from '@/lib/availabilityCopyText';
@@ -1222,6 +1223,8 @@ export default function AdminOperationsPanel({
             </div>
           )}
           {report && <Section eyebrow={isPeriodReport ? 'Итоги периода' : 'Итоги дня'} title={reportTitle}>
+            {!isPeriodReport && <DailyReportImages key={report.date} report={report} deadline={reportDeadline?.maskAt}
+              warning={dashboard.dataHealth?.issues.find((issue) => issue.id === 'loyalty:kpp')?.message} />}
             <div className="grid items-stretch gap-5 lg:grid-cols-3">
               <div className="flex flex-col overflow-hidden rounded-lg border border-[#d6a15f]/25">
                 <div className="bg-[#201912] px-4 py-3 font-extrabold uppercase tracking-[0.1em] text-[#d6a15f]" style={{ fontSize: '16px', lineHeight: 1.1 }}>

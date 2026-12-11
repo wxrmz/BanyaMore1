@@ -195,3 +195,8 @@ export function yclientsCacheTtlMs(path: string) {
   if (endDate && endDate < vladivostokDate()) return 5 * 60_000;
   return 30_000;
 }
+
+
+export function invalidateYclientsReads() {
+  state.cache.clear();
+}
